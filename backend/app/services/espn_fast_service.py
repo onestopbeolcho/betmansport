@@ -510,6 +510,16 @@ class EspnFastService:
                 "home_adv": lg.get("home_adv", 1.06),
             }
 
+            venue_obj = comp.get("venue") or {}
+            venue_name = (venue_obj.get("fullName") or "").strip() or None
+            venue_addr_obj = venue_obj.get("address") or {}
+            venue_addr_parts = [
+                str(venue_addr_obj.get(k) or "").strip()
+                for k in ("city", "state", "country")
+                if str(venue_addr_obj.get(k) or "").strip()
+            ]
+            venue_address = ", ".join(venue_addr_parts) if venue_addr_parts else None
+
             items.append({
                 "fixture_id": ev.get("id"),
                 "home_team": home_team,
@@ -522,6 +532,8 @@ class EspnFastService:
                 "league": lg["title"],
                 "league_key": lg["key"],
                 "sport": lg["sport"],
+                "venue": venue_name,
+                "venue_address": venue_address,
                 "home_form": home_form,
                 "away_form": away_form,
                 "home_record": h_rec_str,

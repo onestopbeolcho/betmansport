@@ -263,6 +263,8 @@ async def get_match_list():
             "away_prob": a_prob,
             "league": getattr(odds, "league", ""),
             "sport": getattr(odds, "sport", "Soccer"),
+            "venue": getattr(odds, "venue", None),
+            "venue_address": getattr(odds, "venue_address", None),
         })
         
     return {"matches": result}

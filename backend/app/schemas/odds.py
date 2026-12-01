@@ -13,6 +13,8 @@ class OddsItem(BaseModel):
     match_time: Optional[str] = None
     sport: Optional[str] = None
     league: Optional[str] = None
+    venue: Optional[str] = None
+    venue_address: Optional[str] = None
 
 class ValueBetOpportunity(BaseModel):
     id: Optional[int] = None

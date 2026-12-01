@@ -244,6 +244,8 @@ class PinnacleService(BaseOddsProvider):
                 draw_odds=o.get("draw_odds", 0.0),
                 away_odds=o.get("away_odds", 0.0),
                 match_time=o.get("match_time", ""),
+                venue=o.get("venue"),
+                venue_address=o.get("venue_address"),
             ))
         return items
 
@@ -334,6 +336,8 @@ class PinnacleService(BaseOddsProvider):
                     draw_odds=o.get("draw_odds", 0.0),
                     away_odds=o.get("away_odds", 0.0),
                     match_time=o.get("match_time", ""),
+                    venue=o.get("venue"),
+                    venue_address=o.get("venue_address"),
                 ))
         return items
 

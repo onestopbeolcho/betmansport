@@ -94,8 +94,15 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: "/favicon.ico",
-    apple: "/icon-512.png",
+    icon: [
+      { url: `${SITE_URL}/favicon.ico`, sizes: "any" },
+      { url: `${SITE_URL}/icon-512.png`, type: "image/png", sizes: "512x512" },
+    ],
+    shortcut: [`${SITE_URL}/favicon.ico`],
+    apple: [
+      { url: `${SITE_URL}/apple-touch-icon.png`, sizes: "180x180", type: "image/png" },
+      { url: `${SITE_URL}/icon-512.png`, sizes: "512x512", type: "image/png" },
+    ],
   },
   manifest: "/manifest.json",
 };
@@ -108,7 +115,6 @@ export default function RootLayout({
   return (
     <html lang="ko" suppressHydrationWarning>
       <head>
-        <link rel="canonical" href={SITE_URL} />
         <meta name="theme-color" content="#00d4ff" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta

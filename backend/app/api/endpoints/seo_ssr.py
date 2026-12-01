@@ -25,6 +25,13 @@ router = APIRouter()
 _team_mapper = TeamMapper()
 
 KST = timezone(timedelta(hours=9))
+SITE_URL = "https://scorenix.com"
+OG_IMAGE_URL = f"{SITE_URL}/og-image.png"
+
+FAVICON_HEAD_TAGS = f"""  <link rel="icon" href="{SITE_URL}/favicon.ico" sizes="any" />
+  <link rel="shortcut icon" href="{SITE_URL}/favicon.ico" />
+  <link rel="icon" type="image/png" href="{SITE_URL}/icon-512.png" sizes="512x512" />
+  <link rel="apple-touch-icon" href="{SITE_URL}/apple-touch-icon.png" sizes="180x180" />"""
 
 SPORT_KR = {
     "Soccer": "해외축구",
@@ -32,6 +39,247 @@ SPORT_KR = {
     "Basketball": "농구(NBA)",
     "IceHockey": "아이스하키(NHL)",
 }
+
+LEAGUE_COUNTRY_KEYWORDS = [
+    ("premier league", "United Kingdom"),
+    ("epl", "United Kingdom"),
+    ("championship", "United Kingdom"),
+    ("efl", "United Kingdom"),
+    ("fa cup", "United Kingdom"),
+    ("scotland", "United Kingdom"),
+    ("la liga", "Spain"),
+    ("segunda", "Spain"),
+    ("spain", "Spain"),
+    ("bundesliga", "Germany"),
+    ("germany", "Germany"),
+    ("austria", "Austria"),
+    ("serie a", "Italy"),
+    ("italy", "Italy"),
+    ("ligue 1", "France"),
+    ("ligue_one", "France"),
+    ("france", "France"),
+    ("eredivisie", "Netherlands"),
+    ("netherlands", "Netherlands"),
+    ("portugal", "Portugal"),
+    ("primeira", "Portugal"),
+    ("belgium", "Belgium"),
+    ("turkey", "Turkey"),
+    ("super lig", "Turkey"),
+    ("switzerland", "Switzerland"),
+    ("denmark", "Denmark"),
+    ("norway", "Norway"),
+    ("sweden", "Sweden"),
+    ("greece", "Greece"),
+    ("czech", "Czech Republic"),
+    ("poland", "Poland"),
+    ("croatia", "Croatia"),
+    ("serbia", "Serbia"),
+    ("uefa", "Europe"),
+    ("champions league", "Europe"),
+    ("europa league", "Europe"),
+    ("k league", "South Korea"),
+    ("kleague", "South Korea"),
+    ("k리그", "South Korea"),
+    ("kbo", "South Korea"),
+    ("kbl", "South Korea"),
+    ("wkbl", "South Korea"),
+    ("j1 league", "Japan"),
+    ("jleague", "Japan"),
+    ("j리그", "Japan"),
+    ("npb", "Japan"),
+    ("china", "China"),
+    ("australia", "Australia"),
+    ("a-league", "Australia"),
+    ("saudi", "Saudi Arabia"),
+    ("india", "India"),
+    ("mlb", "United States"),
+    ("nba", "United States"),
+    ("nhl", "United States"),
+    ("nfl", "United States"),
+    ("mls", "United States"),
+    ("usa", "United States"),
+    ("liga mx", "Mexico"),
+    ("mexico", "Mexico"),
+    ("brasileir", "Brazil"),
+    ("brazil", "Brazil"),
+    ("argentina", "Argentina"),
+    ("egypt", "Egypt"),
+]
+
+LEAGUE_ORGANIZER_MAP = [
+    ("epl", "Premier League"),
+    ("premier league", "Premier League"),
+    ("championship", "EFL Championship"),
+    ("la liga 2", "La Liga 2"),
+    ("segunda", "La Liga 2"),
+    ("la liga", "La Liga"),
+    ("austria", "Austrian Football Bundesliga"),
+    ("bundesliga", "Bundesliga"),
+    ("brazil", "Brasileirão Série A"),
+    ("brasileir", "Brasileirão Série A"),
+    ("serie a", "Serie A"),
+    ("ligue 1", "Ligue 1"),
+    ("ligue_one", "Ligue 1"),
+    ("champions league", "UEFA Champions League"),
+    ("europa league", "UEFA Europa League"),
+    ("conference league", "UEFA Conference League"),
+    ("eredivisie", "Eredivisie"),
+    ("portugal", "Liga Portugal"),
+    ("k league", "K League 1"),
+    ("kleague", "K League 1"),
+    ("j1 league", "J1 League"),
+    ("jleague", "J1 League"),
+    ("mls", "MLS"),
+    ("liga mx", "Liga MX"),
+    ("mlb", "MLB"),
+    ("nba", "NBA"),
+    ("nhl", "NHL"),
+    ("kbl", "KBL"),
+    ("kbo", "KBO"),
+]
+
+
+def _resolve_league_country(league: str, sport: str = "") -> str:
+    low = (league or "").lower()
+    for kw, country in LEAGUE_COUNTRY_KEYWORDS:
+        if kw in low:
+            return country
+    s_low = (sport or "").lower()
+    if s_low in ("baseball", "basketball", "icehockey", "hockey"):
+        return "United States"
+    return "International"
+
+
+def _clean_organizer_name(league: str, sport: str = "") -> str:
+    raw = (league or "").strip()
+    low = raw.lower()
+    for kw, org_name in LEAGUE_ORGANIZER_MAP:
+        if kw in low:
+            return org_name
+    if raw:
+        # Remove trailing parenthesized Korean translation if present (e.g. "Foo (바)")
+        cleaned = re.sub(r"\s*\([^)]*\)\s*$", "", raw).strip()
+        if cleaned:
+            return cleaned
+        return raw
+    return (sport or "Global Sports League").strip()
+
+
+def _format_mm_dd(date_str: str) -> str:
+    try:
+        dt = datetime.strptime(date_str[:10], "%Y-%m-%d")
+        return f"{dt.month:02d}/{dt.day:02d}"
+    except Exception:
+        return date_str
+
+
+def _normalize_event_times(match_time: str, fallback_date: str):
+    """startDate와 +2시간 endDate를 ISO 8601 포맷으로 반환하고 경기 종료 여부를 판정"""
+    raw = str(match_time or "").strip()
+    start_dt = None
+    if raw:
+        candidate = raw.replace(" ", "T")
+        if candidate.endswith("Z"):
+            candidate = candidate[:-1] + "+00:00"
+        # Handle YYYY-MM-DDTHH:MM+00:00 (add :00 seconds if missing)
+        if re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}([+-]\d{2}:\d{2})?$", candidate):
+            if "+" in candidate[10:] or "-" in candidate[10:]:
+                idx = max(candidate.rfind("+"), candidate.rfind("-"))
+                candidate = candidate[:idx] + ":00" + candidate[idx:]
+            else:
+                candidate = candidate + ":00+00:00"
+        elif re.match(r"^\d{4}-\d{2}-\d{2}$", candidate):
+            candidate = candidate + "T12:00:00+00:00"
+        try:
+            start_dt = datetime.fromisoformat(candidate)
+            if start_dt.tzinfo is None:
+                start_dt = start_dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            start_dt = None
+
+    if start_dt is None:
+        try:
+            d_base = datetime.strptime(fallback_date[:10], "%Y-%m-%d")
+            start_dt = d_base.replace(hour=12, minute=0, second=0, tzinfo=timezone.utc)
+        except Exception:
+            start_dt = datetime.now(timezone.utc).replace(microsecond=0)
+
+    start_utc = start_dt.astimezone(timezone.utc).replace(microsecond=0)
+    end_utc = start_utc + timedelta(hours=2)
+    is_completed = end_utc < datetime.now(timezone.utc)
+    return (
+        start_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        end_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        is_completed,
+    )
+
+
+def _build_sports_event_jsonld(target: dict, canonical: str, desc: str, lang: str = "ko") -> dict:
+    """Google Search Console Event(SportsEvent) 필수 및 권장 항목을 모두 충족하는 구조화 데이터 생성 (offers 제외)"""
+    home_ko = target.get("home_ko") or target.get("home_en") or "Home Team"
+    away_ko = target.get("away_ko") or target.get("away_en") or "Away Team"
+    home_en = target.get("home_en") or home_ko
+    away_en = target.get("away_en") or away_ko
+    league = target.get("league") or "Global Sports League"
+    sport = target.get("sport") or "Soccer"
+
+    start_iso, end_iso, is_completed = _normalize_event_times(
+        target.get("match_time", ""), target.get("date", "")
+    )
+    event_status = (
+        "https://schema.org/EventCompleted"
+        if is_completed
+        else "https://schema.org/EventScheduled"
+    )
+
+    country = _resolve_league_country(league, sport)
+    venue_name = (target.get("venue") or "").strip()
+    venue_address = (target.get("venue_address") or "").strip()
+
+    if venue_name:
+        place_name = venue_name
+        place_address = {"@type": "PostalAddress", "addressCountry": country}
+        if venue_address:
+            place_address["addressLocality"] = venue_address
+    else:
+        place_name = f"{home_en} Home Stadium"
+        place_address = {"@type": "PostalAddress", "addressCountry": country}
+
+    if lang == "ko":
+        event_name = f"{home_ko} vs {away_ko} ({home_en} vs {away_en})"
+        home_team_obj = {"@type": "SportsTeam", "name": home_ko, "alternateName": home_en}
+        away_team_obj = {"@type": "SportsTeam", "name": away_ko, "alternateName": away_en}
+    else:
+        event_name = f"{home_en} vs {away_en}"
+        home_team_obj = {"@type": "SportsTeam", "name": home_en}
+        away_team_obj = {"@type": "SportsTeam", "name": away_en}
+
+    organizer_name = _clean_organizer_name(league, sport)
+
+    return {
+        "@context": "https://schema.org",
+        "@type": "SportsEvent",
+        "name": event_name,
+        "startDate": start_iso,
+        "endDate": end_iso,
+        "eventStatus": event_status,
+        "location": {
+            "@type": "Place",
+            "name": place_name,
+            "address": place_address,
+        },
+        "image": [OG_IMAGE_URL],
+        "description": desc,
+        "url": canonical,
+        "homeTeam": home_team_obj,
+        "awayTeam": away_team_obj,
+        "performer": [home_team_obj, away_team_obj],
+        "organizer": {
+            "@type": "Organization",
+            "name": organizer_name,
+            "url": SITE_URL,
+        },
+    }
 
 
 def to_en_slug(name: str) -> str:
@@ -135,6 +383,8 @@ async def _load_enriched_matches() -> list:
             "fav_label": fav_label,
             "slug": en_slug,
             "ko_slug": ko_slug,
+            "venue": getattr(o, "venue", None),
+            "venue_address": getattr(o, "venue_address", None),
         })
 
     return enriched
@@ -304,10 +554,12 @@ async def ssr_date_hub_page(date: str):
   <meta name="keywords" content="{clean_date} 스포츠분석, {kr_date} 축구분석, 프로토 승부식 분석, 해외축구 AI 승률 예측, MLB 분석, NBA 분석, Scorenix" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="{canonical}" />
+{FAVICON_HEAD_TAGS}
   <meta property="og:title" content="{html.escape(title)}" />
   <meta property="og:description" content="{html.escape(desc)}" />
   <meta property="og:url" content="{canonical}" />
   <meta property="og:type" content="website" />
+  <meta property="og:image" content="{OG_IMAGE_URL}" />
   <meta property="og:site_name" content="Scorenix AI 스포츠 데이터 분석" />
   <script type="application/ld+json">{json.dumps(json_ld, ensure_ascii=False)}</script>
   <style>
@@ -415,6 +667,7 @@ async def ssr_match_detail_page(date: str, slug: str):
         }
 
     kr_date = _format_kr_date(target["date"])
+    mm_dd = _format_mm_dd(target["date"])
     home_ko = target["home_ko"]
     away_ko = target["away_ko"]
     home_en = target["home_en"]
@@ -428,7 +681,7 @@ async def ssr_match_detail_page(date: str, slug: str):
     do = target["draw_odds"]
     ao = target["away_odds"]
 
-    title = f"[{target['date']}] {home_ko} vs {away_ko} AI 승률 예측 및 배당 분석 | Scorenix"
+    title = f"{home_ko} vs {away_ko} AI 승부예측·배당 분석 ({mm_dd}) | Scorenix"
     draw_desc = f", 무승부 {d_prob}%" if do > 1.0 else ""
     desc = (
         f"{kr_date}({target['date']}) {league} {home_ko}({home_en}) vs {away_ko}({away_en}) 경기의 "
@@ -447,26 +700,13 @@ async def ssr_match_detail_page(date: str, slug: str):
 
     related_html = "".join(
         f'<a href="/ko/match/{m["date"]}/{m["slug"]}" class="rel-item">'
-        f'<span>[{html.escape(m["date"])}] <strong>{html.escape(m["home_ko"])} vs {html.escape(m["away_ko"])}</strong> ({html.escape(m["league"])})</span>'
+        f'<span><strong>{html.escape(m["home_ko"])} vs {html.escape(m["away_ko"])}</strong> ({html.escape(_format_mm_dd(m["date"]))} · {html.escape(m["league"])})</span>'
         f'<span style="color:#22d3ee;font-weight:700;">{html.escape(m["fav_label"])} →</span>'
         f'</a>'
         for m in same_date_matches
     )
 
-    json_ld_event = {
-        "@context": "https://schema.org",
-        "@type": "SportsEvent",
-        "name": f"{home_ko} vs {away_ko} ({home_en} vs {away_en})",
-        "startDate": target["match_time"],
-        "description": desc,
-        "url": canonical,
-        "homeTeam": {"@type": "SportsTeam", "name": home_ko, "alternateName": home_en},
-        "awayTeam": {"@type": "SportsTeam", "name": away_ko, "alternateName": away_en},
-        "competitor": [
-            {"@type": "SportsTeam", "name": home_ko},
-            {"@type": "SportsTeam", "name": away_ko},
-        ],
-    }
+    json_ld_event = _build_sports_event_jsonld(target, canonical, desc, lang="ko")
 
     json_ld_faq = {
         "@context": "https://schema.org",
@@ -520,10 +760,12 @@ async def ssr_match_detail_page(date: str, slug: str):
   <meta name="keywords" content="{html.escape(home_ko)}, {html.escape(away_ko)}, {html.escape(home_ko)} vs {html.escape(away_ko)}, {html.escape(home_ko)} {html.escape(away_ko)} 분석, {target['date']} 스포츠분석, {html.escape(league)} 승부예측, 프로토 AI 분석, 배트맨토토 배당 분석, Scorenix, 스코어닉스" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="{canonical}" />
+{FAVICON_HEAD_TAGS}
   <meta property="og:title" content="{html.escape(title)}" />
   <meta property="og:description" content="{html.escape(desc)}" />
   <meta property="og:url" content="{canonical}" />
   <meta property="og:type" content="article" />
+  <meta property="og:image" content="{OG_IMAGE_URL}" />
   <meta property="og:site_name" content="Scorenix AI 스포츠 데이터 분석" />
   <script type="application/ld+json">{json.dumps(json_ld_event, ensure_ascii=False)}</script>
   <script type="application/ld+json">{json.dumps(json_ld_faq, ensure_ascii=False)}</script>
@@ -564,7 +806,7 @@ async def ssr_match_detail_page(date: str, slug: str):
         <span class="b-league">{html.escape(league)}</span>
         <span style="color:#64748b;margin-left:auto;">📅 {html.escape(target['date'])}</span>
       </div>
-      <h1>[{html.escape(target['date'])}] {html.escape(home_ko)} vs {html.escape(away_ko)} AI 승률 예측 및 배당 분석</h1>
+      <h1>{html.escape(home_ko)} vs {html.escape(away_ko)} AI 승부예측·배당 분석 ({html.escape(mm_dd)})</h1>
       <p class="sub">{html.escape(home_en)} vs {html.escape(away_en)} · Scorenix 3-Pillar 하이브리드 퀀트 엔진 리포트</p>
 
       <div class="prob-grid">
@@ -771,6 +1013,7 @@ async def ssr_seo_verification_dashboard():
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Scorenix 실시간 무인 SEO &amp; SNS 배포 관제 대시보드</title>
   <meta name="robots" content="noindex, nofollow" />
+{FAVICON_HEAD_TAGS}
   <style>
     body {{ margin:0; background:#080b12; color:#f1f5f9; font-family:-apple-system,BlinkMacSystemFont,'Pretendard','Malgun Gothic',sans-serif; line-height:1.6; }}
     .wrap {{ max-width:960px; margin:0 auto; padding:28px 16px 64px; }}
@@ -962,10 +1205,12 @@ async def ssr_betman_round_seo_page(round_id: str):
   <meta name="keywords" content="{html.escape(round_title)}, {html.escape(game_name)} {html.escape(str(disp_no))}회차, {html.escape(round_title)} 분석, {html.escape(round_title)} 예상, 베트맨 토토 분석, 프로토 승부식 AI 예측, 축구토토 승무패 14경기 마킹, 스코어닉스" />
   <meta name="robots" content="index, follow" />
   <link rel="canonical" href="{canonical}" />
+{FAVICON_HEAD_TAGS}
   <meta property="og:title" content="{html.escape(title)}" />
   <meta property="og:description" content="{html.escape(desc)}" />
   <meta property="og:url" content="{canonical}" />
   <meta property="og:type" content="article" />
+  <meta property="og:image" content="{OG_IMAGE_URL}" />
   <meta property="og:site_name" content="Scorenix 스포츠데이터연구소" />
   <script type="application/ld+json">{json.dumps(json_ld, ensure_ascii=False)}</script>
   <style>

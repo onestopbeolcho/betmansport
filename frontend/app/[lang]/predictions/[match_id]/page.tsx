@@ -23,8 +23,8 @@ export async function generateStaticParams() {
     }
 }
 
-export async function generateMetadata({ params }: { params: { match_id: string; lang: string } }): Promise<Metadata> {
-    const { match_id } = params;
+export async function generateMetadata({ params }: { params: Promise<{ match_id: string; lang: string }> }): Promise<Metadata> {
+    const { match_id } = await params;
     
     try {
         const res = await fetch(`${API_BASE_URL}/api/ai/predictions/${encodeURIComponent(match_id)}`);

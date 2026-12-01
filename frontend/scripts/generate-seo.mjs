@@ -68,6 +68,142 @@ const LEAGUE_NAMES = {
 
 function getLeagueName(key) { return LEAGUE_NAMES[key] || key || '글로벌 리그'; }
 
+const OG_IMAGE_URL = `${SITE_URL}/og-image.png`;
+const FAVICON_HEAD_TAGS = `  <link rel="icon" href="${SITE_URL}/favicon.ico" sizes="any">
+  <link rel="shortcut icon" href="${SITE_URL}/favicon.ico">
+  <link rel="icon" type="image/png" href="${SITE_URL}/icon-512.png" sizes="512x512">
+  <link rel="apple-touch-icon" href="${SITE_URL}/apple-touch-icon.png" sizes="180x180">`;
+
+const LEAGUE_COUNTRY_KEYWORDS = [
+    ['premier league', 'United Kingdom'],
+    ['epl', 'United Kingdom'],
+    ['championship', 'United Kingdom'],
+    ['efl', 'United Kingdom'],
+    ['scotland', 'United Kingdom'],
+    ['la liga', 'Spain'],
+    ['segunda', 'Spain'],
+    ['spain', 'Spain'],
+    ['austria', 'Austria'],
+    ['bundesliga', 'Germany'],
+    ['germany', 'Germany'],
+    ['brazil', 'Brazil'],
+    ['brasileir', 'Brazil'],
+    ['serie a', 'Italy'],
+    ['italy', 'Italy'],
+    ['ligue 1', 'France'],
+    ['ligue_one', 'France'],
+    ['france', 'France'],
+    ['eredivisie', 'Netherlands'],
+    ['netherlands', 'Netherlands'],
+    ['portugal', 'Portugal'],
+    ['belgium', 'Belgium'],
+    ['turkey', 'Turkey'],
+    ['uefa', 'Europe'],
+    ['champions league', 'Europe'],
+    ['europa league', 'Europe'],
+    ['k league', 'South Korea'],
+    ['kleague', 'South Korea'],
+    ['k리그', 'South Korea'],
+    ['kbo', 'South Korea'],
+    ['kbl', 'South Korea'],
+    ['j1 league', 'Japan'],
+    ['jleague', 'Japan'],
+    ['j리그', 'Japan'],
+    ['mlb', 'United States'],
+    ['nba', 'United States'],
+    ['nhl', 'United States'],
+    ['mls', 'United States'],
+    ['usa', 'United States'],
+    ['liga mx', 'Mexico'],
+    ['mexico', 'Mexico'],
+    ['argentina', 'Argentina'],
+];
+
+const LEAGUE_ORGANIZER_MAP = [
+    ['epl', 'Premier League'],
+    ['premier league', 'Premier League'],
+    ['championship', 'EFL Championship'],
+    ['la liga 2', 'La Liga 2'],
+    ['segunda', 'La Liga 2'],
+    ['la liga', 'La Liga'],
+    ['bundesliga', 'Bundesliga'],
+    ['brazil', 'Brasileirão Série A'],
+    ['brasileir', 'Brasileirão Série A'],
+    ['serie a', 'Serie A'],
+    ['ligue 1', 'Ligue 1'],
+    ['ligue_one', 'Ligue 1'],
+    ['champions league', 'UEFA Champions League'],
+    ['europa league', 'UEFA Europa League'],
+    ['eredivisie', 'Eredivisie'],
+    ['portugal', 'Liga Portugal'],
+    ['k league', 'K League 1'],
+    ['kleague', 'K League 1'],
+    ['j1 league', 'J1 League'],
+    ['jleague', 'J1 League'],
+    ['mls', 'MLS'],
+    ['liga mx', 'Liga MX'],
+    ['mlb', 'MLB'],
+    ['nba', 'NBA'],
+    ['nhl', 'NHL'],
+];
+
+function resolveLeagueCountry(league, sport) {
+    const low = String(league || '').toLowerCase();
+    for (const [kw, country] of LEAGUE_COUNTRY_KEYWORDS) {
+        if (low.includes(kw)) return country;
+    }
+    const sLow = String(sport || '').toLowerCase();
+    if (sLow === 'baseball' || sLow === 'basketball' || sLow === 'icehockey' || sLow === 'hockey') {
+        return 'United States';
+    }
+    return 'International';
+}
+
+function cleanOrganizerName(league, sport) {
+    const raw = String(league || '').trim();
+    const low = raw.toLowerCase();
+    for (const [kw, orgName] of LEAGUE_ORGANIZER_MAP) {
+        if (low.includes(kw)) return orgName;
+    }
+    if (raw) {
+        const cleaned = raw.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        return cleaned || raw;
+    }
+    return String(sport || 'Global Sports League').trim();
+}
+
+function formatMmDd(dateStr) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
+    return m ? `${m[2]}/${m[3]}` : String(dateStr || '');
+}
+
+function normalizeEventTimes(matchTime, fallbackDate) {
+    let startDt = null;
+    const raw = String(matchTime || '').trim();
+    if (raw) {
+        let candidate = raw.replace(' ', 'T');
+        if (/^\d{4}-\d{2}-\d{2}$/.test(candidate)) {
+            candidate = `${candidate}T12:00:00Z`;
+        } else if (!/[zZ]$|[+-]\d{2}:?\d{2}$/.test(candidate)) {
+            candidate = `${candidate}Z`;
+        }
+        const parsed = new Date(candidate);
+        if (!Number.isNaN(parsed.getTime())) startDt = parsed;
+    }
+    if (!startDt) {
+        const fb = /^\d{4}-\d{2}-\d{2}$/.test(String(fallbackDate || ''))
+            ? `${fallbackDate}T12:00:00Z`
+            : new Date().toISOString();
+        startDt = new Date(fb);
+    }
+    const endDt = new Date(startDt.getTime() + 2 * 60 * 60 * 1000);
+    return {
+        startIso: startDt.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        endIso: endDt.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        isCompleted: endDt.getTime() < Date.now(),
+    };
+}
+
 function toSlug(name) {
     if (!name) return 'team';
     return String(name)
@@ -83,7 +219,8 @@ function generateMatchPage(match) {
     const bestProb = Math.max(match.home_prob || 45, match.draw_prob || 0, match.away_prob || 30);
     const favorite = (match.home_prob || 45) >= (match.away_prob || 30) ? match.home_ko : match.away_ko;
     const leagueName = getLeagueName(match.league);
-    const title = `${match.date} ${match.home_ko} vs ${match.away_ko} 해외배당 흐름 및 AI 승률 분석 | Scorenix`;
+    const mmDd = formatMmDd(match.date);
+    const title = `${match.home_ko} vs ${match.away_ko} AI 승부예측·배당 분석 (${mmDd}) | Scorenix`;
     const description = `[3-Pillar 퀀트 분석] ${match.home_ko} vs ${match.away_ko} (${leagueName}) | 글로벌 배당 마진 제거 내재 확률 ${favorite} ${bestProb}% | 포아송 기대득점(xG) 및 7대 핵심 지표 리포트`;
     const url = `${SITE_URL}/ko/match/${match.date}/${match.slug}/`;
 
@@ -100,15 +237,45 @@ function generateMatchPage(match) {
         }) : match.date;
     } catch { displayTime = match.match_time || match.date; }
 
+    const { startIso, endIso, isCompleted } = normalizeEventTimes(match.match_time, match.date);
+    const eventStatus = isCompleted
+        ? 'https://schema.org/EventCompleted'
+        : 'https://schema.org/EventScheduled';
+    const country = resolveLeagueCountry(match.league, match.sport);
+    const venueName = String(match.venue || '').trim();
+    const venueAddress = String(match.venue_address || '').trim();
+    const homeEn = match.home || match.home_ko || 'Home Team';
+    const awayEn = match.away || match.away_ko || 'Away Team';
+    const placeName = venueName || `${homeEn} Home Stadium`;
+    const placeAddress = { '@type': 'PostalAddress', addressCountry: country };
+    if (venueName && venueAddress) placeAddress.addressLocality = venueAddress;
+    const homeTeamObj = { '@type': 'SportsTeam', name: match.home_ko || homeEn, alternateName: homeEn };
+    const awayTeamObj = { '@type': 'SportsTeam', name: match.away_ko || awayEn, alternateName: awayEn };
+    const organizerName = cleanOrganizerName(match.league, match.sport);
+
     const jsonLd = JSON.stringify([
         {
             '@context': 'https://schema.org',
             '@type': 'SportsEvent',
-            name: `${match.home_ko} vs ${match.away_ko}`,
-            startDate: match.match_time || match.date,
-            location: { '@type': 'Place', name: leagueName },
-            homeTeam: { '@type': 'SportsTeam', name: match.home_ko },
-            awayTeam: { '@type': 'SportsTeam', name: match.away_ko },
+            name: `${match.home_ko} vs ${match.away_ko} (${homeEn} vs ${awayEn})`,
+            startDate: startIso,
+            endDate: endIso,
+            eventStatus,
+            location: {
+                '@type': 'Place',
+                name: placeName,
+                address: placeAddress,
+            },
+            image: [OG_IMAGE_URL],
+            homeTeam: homeTeamObj,
+            awayTeam: awayTeamObj,
+            performer: [homeTeamObj, awayTeamObj],
+            organizer: {
+                '@type': 'Organization',
+                name: organizerName,
+                url: SITE_URL,
+            },
+            url,
             description: description,
         },
         {
@@ -148,13 +315,14 @@ function generateMatchPage(match) {
   <meta name="description" content="${escapeHtml(description)}">
   <meta name="keywords" content="${escapeHtml(match.home_ko)}, ${escapeHtml(match.away_ko)}, ${escapeHtml(match.home)}, ${escapeHtml(match.away)}, ${escapeHtml(leagueName)}, 해외배당 흐름, 프로토 분석, 스포츠 데이터 분석, AI 승률 예측, 스코어닉스">
   <link rel="canonical" href="${encodeURI(url)}">
+${FAVICON_HEAD_TAGS}
   <meta property="og:type" content="article">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:url" content="${encodeURI(url)}">
   <meta property="og:site_name" content="Scorenix">
-  <meta property="og:title" content="${escapeHtml(`${match.date} ${match.home_ko} vs ${match.away_ko} AI 3-Pillar 승률 분석`)}">
+  <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
-  <meta property="og:image" content="${SITE_URL}/og-image.png">
+  <meta property="og:image" content="${OG_IMAGE_URL}">
   <script type="application/ld+json">${jsonLd}</script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -363,11 +531,13 @@ function generateRegionalStorePages(stores) {
   <meta name="description" content="${escapeHtml(desc)}">
   <meta name="keywords" content="${escapeHtml(sido)} 프로토 판매점, ${escapeHtml(sigungu)} 프로토 판매점, ${escapeHtml(sigungu)} 스포츠토토 판매점, ${escapeHtml(sigungu)} 토토방, 스마트슬립 판매점, 프로토 승부식 분석, 축구토토 승무패 14경기, 스코어닉스">
   <link rel="canonical" href="${encodeURI(pageUrl)}">
+${FAVICON_HEAD_TAGS}
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:url" content="${encodeURI(pageUrl)}">
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(desc)}">
+  <meta property="og:image" content="${OG_IMAGE_URL}">
   <script type="application/ld+json">${jsonLd}</script>
   <style>${commonStyle}</style>
 </head>
@@ -469,6 +639,8 @@ function generateRegionalStorePages(stores) {
   <title>[2026 최신] 전국 6,277개 프로토·스포츠토토 공식 판매점 시·군·구별 위치 백과 & 무료 A4 분석벽보 | 스코어닉스</title>
   <meta name="description" content="전국 17개 시도, 230여 개 시군구 6,277개 공식 프로토·스포츠토토 판매점의 도로명주소, 2026년 최신 편의점 간판명 대조표, 스마트슬립 여부 및 매장 비치용 무료 A4 AI 분석 벽보를 확인하세요.">
   <link rel="canonical" href="${encodeURI(hubUrl)}">
+${FAVICON_HEAD_TAGS}
+  <meta property="og:image" content="${OG_IMAGE_URL}">
   <style>${commonStyle}</style>
 </head>
 <body>

@@ -40,18 +40,29 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
             description: dict.metadata.description,
             images: [
                 {
-                    url: '/og-image.png',
+                    url: `${SITE_URL}/og-image.png`,
                     width: 1200,
                     height: 630,
                     alt: 'Scorenix AI Sports Data Analytics',
                 },
             ],
         },
+        icons: {
+            icon: [
+                { url: `${SITE_URL}/favicon.ico`, sizes: 'any' },
+                { url: `${SITE_URL}/icon-512.png`, type: 'image/png', sizes: '512x512' },
+            ],
+            shortcut: [`${SITE_URL}/favicon.ico`],
+            apple: [
+                { url: `${SITE_URL}/apple-touch-icon.png`, sizes: '180x180', type: 'image/png' },
+                { url: `${SITE_URL}/icon-512.png`, sizes: '512x512', type: 'image/png' },
+            ],
+        },
         twitter: {
             card: 'summary_large_image' as const,
             title: dict.metadata.title,
             description: dict.metadata.description,
-            images: ['/og-image.png'],
+            images: [`${SITE_URL}/og-image.png`],
         },
     };
 }
