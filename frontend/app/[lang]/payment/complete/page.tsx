@@ -56,7 +56,7 @@ function PaymentCompleteContent() {
             setResult('fail');
             const rawMsg = message || '결제가 취소되었거나 승인 과정에서 오류가 발생했습니다.';
             if (rawMsg.includes('결제가능한 카드가 없습니다') || rawMsg.includes('[01]')) {
-                setErrorMsg(`${rawMsg} (카드사 가맹점 심사 중일 수 있으니 [간편결제] 또는 [실시간 계좌이체/가상계좌]로 다시 시도해 주세요.)`);
+                setErrorMsg(`현재 모바일 카드사 연동 점검 중입니다. PC 브라우저(scorenix.com)에서 동일 계정으로 로그인하시면 1초 만에 정상 결제되며, 결제 즉시 스마트폰에서도 바로 열람하실 수 있습니다.`);
             } else {
                 setErrorMsg(rawMsg);
             }

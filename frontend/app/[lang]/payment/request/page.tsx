@@ -140,6 +140,8 @@ function PaymentRequestContent() {
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [isMobileDevice, setIsMobileDevice] = useState(false);
+    const [copiedPcUrl, setCopiedPcUrl] = useState(false);
     const [buyerName, setBuyerName] = useState('');
     const [phoneNumber, setPhoneNumber] = useState('');
     const [agreedTerms, setAgreedTerms] = useState(true);
@@ -147,6 +149,23 @@ function PaymentRequestContent() {
     const nameInputRef = React.useRef<HTMLInputElement>(null);
     const phoneInputRef = React.useRef<HTMLInputElement>(null);
     const didAutoFillRef = React.useRef(false);
+
+    React.useEffect(() => {
+        if (typeof navigator !== 'undefined') {
+            setIsMobileDevice(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+        }
+    }, []);
+
+    const handleCopyPcLink = async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            setCopiedPcUrl(true);
+            setTimeout(() => setCopiedPcUrl(false), 2500);
+        } catch {
+            // fallback
+            setCopiedPcUrl(false);
+        }
+    };
 
     const normalizeKoreanPhoneDigits = (raw: string) => {
         let digits = raw.replace(/\D/g, '');
@@ -375,6 +394,26 @@ function PaymentRequestContent() {
                             </span>
                         </label>
                     </div>
+
+                    {isMobileDevice && (
+                        <div className="p-4 rounded-xl bg-amber-50 border-2 border-amber-300 space-y-2.5 text-left">
+                            <div className="text-xs sm:text-sm font-black text-amber-950 flex items-center gap-1.5">
+                                <span>📱</span>
+                                <span>현재 모바일 카드사 연동 점검 중 안내</span>
+                            </div>
+                            <p className="text-xs text-amber-900 leading-relaxed font-medium">
+                                KG이니시스 모바일 카드사 연동 점검으로 인해 스마트폰에서 카드 결제가 일시적으로 제한될 수 있습니다.<br />
+                                <strong className="text-[#0046b8]">PC 브라우저(scorenix.com)</strong>에서 동일 계정으로 접속하시면 <strong>1초 만에 정상 결제</strong>되며, 결제 즉시 스마트폰에서도 바로 열람됩니다.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={handleCopyPcLink}
+                                className="w-full py-2.5 px-3 rounded-lg bg-white hover:bg-amber-100 border border-amber-400 text-amber-950 text-xs font-extrabold transition cursor-pointer"
+                            >
+                                {copiedPcUrl ? '✅ 결제 링크가 복사되었습니다! (카톡 나에게 보내기 → PC에서 열기)' : '📋 현재 결제 링크 복사하기 (PC 브라우저로 바로 열기)'}
+                            </button>
+                        </div>
+                    )}
 
                     {error && (
                         <div className="p-3.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 leading-relaxed">
