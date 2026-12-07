@@ -617,29 +617,29 @@ export default function StorePrintReportView({ initialRoundId }: { initialRoundI
                     </section>
 
                     {/* 6. 푸터: 오프라인 매장 손님 → 모바일 개인 구독 전환 배너 + 스코어닉스 연결 QR 코드 */}
-                    <footer className="border-t-2 border-slate-900 pt-2.5 mt-2 flex items-center justify-between gap-4 bg-blue-50/70 rounded-lg p-2.5 border border-blue-200">
+                    <footer className="border-t-2 border-slate-900 pt-2.5 mt-2 flex items-center justify-between gap-4 bg-blue-50/70 rounded-lg p-3 border border-blue-200">
                         <div className="space-y-1">
                             <div className="flex items-center gap-1.5">
                                 <span className="px-1.5 py-0.5 rounded bg-[#0046b8] text-white text-[9.5px] font-black">
                                     📱 스마트폰 실시간 연동
                                 </span>
                                 <span className="text-xs font-black text-slate-950">
-                                    매번 판매점 오기 번거로우신가요? 마감 직전 배당 급변동·결장자 반영 최종 픽은 모바일에서!
+                                    벽보에 없는 AI 3경기 핵심 조합 &amp; 마감 직전 배당 급변동 확인하기
                                 </span>
                             </div>
                             <p className="text-[10.5px] text-slate-800 font-semibold leading-snug">
                                 {storeNotice}
                             </p>
-                            <p className="text-[9.5px] text-slate-600 font-medium">
-                                💡 <strong>우측 QR코드 스캔 시:</strong> [{storeName}] 방문 손님 전용 이번 회차 무료 열람 &amp; 집에서 보는 개인 올인원 무제한 패스 즉시 이용 가능 (scorenix.com)
+                            <p className="text-[9.5px] text-slate-700 font-medium">
+                                💡 <strong>우측 QR 스캔 시:</strong> [{storeName}] 방문 손님 1경기 무료 체험 + 스마트폰에서 이번 회차 <strong>AI 2·3경기 핵심 조합 · 기대가치(+EV) Top 3 · 마감 직전 함정 경기 경보</strong> 즉시 열람 (scorenix.com)
                             </p>
                         </div>
 
-                        <div className="flex items-center gap-2.5 shrink-0 border-2 border-[#0046b8] bg-white rounded-lg p-2 shadow-xs">
+                        <div className="flex items-center gap-3 shrink-0 border-2 border-[#0046b8] bg-white rounded-lg p-2 shadow-xs">
                             <div className="text-right">
                                 <div className="text-[10px] font-black text-[#0046b8] uppercase">📱 카메라로 QR 스캔</div>
                                 <div className="text-xs font-black text-slate-950 leading-tight mt-0.5">
-                                    집에서 스마트폰으로<br />마감 직전 최종 픽 확인
+                                    벽보에 없는 AI 3경기 조합<br />마감 직전 급변동 확인 →
                                 </div>
                                 <div className="text-[9.5px] font-extrabold text-emerald-700 mt-1">scorenix.com</div>
                             </div>
@@ -647,9 +647,9 @@ export default function StorePrintReportView({ initialRoundId }: { initialRoundI
                             <img
                                 src={qrImgUrl}
                                 alt="ScoreNix QR Code"
-                                width={68}
-                                height={68}
-                                className="w-[68px] h-[68px] border border-slate-200 rounded"
+                                width={82}
+                                height={82}
+                                className="w-[82px] h-[82px] border border-slate-200 rounded"
                             />
                         </div>
                     </footer>

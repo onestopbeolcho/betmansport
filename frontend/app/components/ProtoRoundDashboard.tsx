@@ -192,9 +192,16 @@ export default function ProtoRoundDashboard() {
     const [simModel, setSimModel] = useState<SimulationModelId>("MODEL_STANDARD");
     const [filterTab, setFilterTab] = useState<"ALL" | "KILLER" | "VALUE" | "TRAP">("ALL");
     const [searchQuery, setSearchQuery] = useState("");
-    const [unlockedDemo, setUnlockedDemo] = useState(false);
+    const [previewGameNo, setPreviewGameNo] = useState<number | null>(null);
     const [unlockReasonBanner, setUnlockReasonBanner] = useState<string | null>(null);
     const [activeReportMatch, setActiveReportMatch] = useState<ProtoMatch | null>(null);
+    const [verifiedStats, setVerifiedStats] = useState<{
+        total_graded: number;
+        hits: number;
+        single_hits?: number;
+        dual_shield_hits?: number;
+        accuracy_pct: number;
+    } | null>(null);
 
     // 🏪 판매점(점주) 전용 모드 & 매장 PC 전광판 상태
     const [isStoreMode, setIsStoreMode] = useState(false);
@@ -203,11 +210,15 @@ export default function ProtoRoundDashboard() {
     const [autoRotateGames, setAutoRotateGames] = useState(false);
 
     const isPaidUser = useMemo(() => {
-        if (isStoreMode || unlockedDemo) return true;
+        if (isStoreMode) return true;
         if (!user) return false;
         const role = (user.role || "").toLowerCase();
-        return ["pro", "vip", "premium", "admin", "round_pass", "store_b2b"].includes(role);
-    }, [user, unlockedDemo, isStoreMode]);
+        const tier = (user.tier || "").toLowerCase();
+        return (
+            ["pro", "vip", "premium", "admin", "round_pass", "store_b2b"].includes(role) ||
+            ["pro", "vip", "premium", "admin", "round_pass", "store_b2b"].includes(tier)
+        );
+    }, [user, isStoreMode]);
 
     const loadGameReport = async (gameKey: string, isInitial = false) => {
         if (isInitial) setLoading(true);
@@ -226,15 +237,11 @@ export default function ProtoRoundDashboard() {
 
     useEffect(() => {
         if (typeof window !== "undefined") {
-            // 매장 QR코드(?utm_source=b2b_qr)로 접속한 오프라인 매장 방문객은 현재 세션 동안만 잠금 해제
+            // 이전 데모 테스트로 남아있던 영구 무료 잠금해제 플래그 정리 (유료 상품 보호)
+            localStorage.removeItem("scorenix_round_pass_unlocked");
             const params = new URLSearchParams(window.location.search);
             if (params.get("utm_source") === "b2b_qr") {
-                setUnlockedDemo(true);
-                setUnlockReasonBanner("🏪 오프라인 판매점 방문 QR 인증이 완료되어 현재 세션 동안 리포트가 무료 개방되었습니다.");
-            } else {
-                // 이전 데모 테스트로 남아있던 영구 잠금해제 플래그 정리 (비로그인 무료 유출 방지)
-                localStorage.removeItem("scorenix_round_pass_unlocked");
-                setUnlockedDemo(false);
+                setUnlockReasonBanner("🏪 판매점 벽보 QR로 접속하셨습니다! 아래에서 핵심 경기 1경기 무료 체험 및 마감 직전 AI 2·3경기 핵심 조합을 확인하세요.");
             }
 
             const syncStore = () => {
@@ -253,6 +260,15 @@ export default function ProtoRoundDashboard() {
 
     useEffect(() => {
         loadGameReport("current", true);
+        const apiBase = process.env.NEXT_PUBLIC_API_URL || "https://scorenix-backend-n5dv44kdaa-du.a.run.app";
+        fetch(`${apiBase}/api/ai/recent-results?days_back=3&limit=6`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((json) => {
+                if (json?.summary?.total_graded > 0) {
+                    setVerifiedStats(json.summary);
+                }
+            })
+            .catch(() => {});
     }, []);
 
     const catalogGames: BetmanGameCatalogItem[] = useMemo(() => {
@@ -425,14 +441,41 @@ export default function ProtoRoundDashboard() {
         });
     }, [data, filterTab, searchQuery]);
 
-    const handleUnlockReward = (reason: string) => {
-        try {
-            localStorage.setItem("scorenix_round_pass_unlocked", "true");
-        } catch {
-            // ignore
+    const topValueGameNos = useMemo(() => {
+        return new Set((data?.section_b_value_top5 || []).map((m) => m.game_no));
+    }, [data]);
+
+    const lockedTrapGameNos = useMemo(() => {
+        return new Set((data?.section_c_traps || []).slice(1).map((m) => m.game_no));
+    }, [data]);
+
+    const isMatchLockedForUser = (m: ProtoMatch, poolRole?: "BANKER" | "DUAL" | "TRIPLE_TRAP") => {
+        if (isPaidUser) return false;
+        if (previewGameNo !== null && previewGameNo === m.game_no) return false;
+        if (poolRole) {
+            return poolRole !== "BANKER" || m.is_killer_pick || m.ai_confidence >= 80;
         }
-        setUnlockedDemo(true);
-        setUnlockReasonBanner(`✅ [${reason}] 혜택이 적용되어 이번 회차 모든 경합·핵심 구간의 잠금이 해제되었습니다.`);
+        return (
+            m.is_killer_pick ||
+            m.ai_confidence >= 80 ||
+            topValueGameNos.has(m.game_no) ||
+            lockedTrapGameNos.has(m.game_no)
+        );
+    };
+
+    const handleUnlockReward = (reason: string) => {
+        // 커뮤니티/판매점 참여 보상은 '회차 전체 해금'이 아닌 '잠긴 핵심 경기 중 1경기 체험 열람권'으로 제한
+        const firstLocked = (data?.matches || []).find((m) => isMatchLockedForUser(m));
+        if (firstLocked) {
+            setPreviewGameNo(firstLocked.game_no);
+            setUnlockReasonBanner(
+                `✅ [${reason}] 혜택으로 잠긴 핵심 경기 중 [${firstLocked.game_no_label} ${firstLocked.betman_home} vs ${firstLocked.betman_away}] 1경기가 체험 공개되었습니다! 나머지 전체 핵심 경기와 AI 2·3경기 조합은 3,900원 열람권에서 즉시 확인하세요.`
+            );
+        } else {
+            setUnlockReasonBanner(
+                `✅ [${reason}] 참여가 완료되었습니다! 전체 회차 AI 핵심 조합과 전 경기 상세 지표는 3,900원 열람권에서 확인하세요.`
+            );
+        }
     };
 
     const toggleStoreKiosk = () => {
@@ -501,9 +544,9 @@ export default function ProtoRoundDashboard() {
                                 <div className="text-xs pr-1">
                                     <div className="font-black text-[#003996]">📱 매장 손님 전용 QR</div>
                                     <div className="text-[11px] text-slate-600 leading-tight mt-0.5">
-                                        스캔 시 스마트폰에서도
+                                        AI 3경기 핵심 조합 &amp;
                                         <br />
-                                        전 경기 무료 잠금해제!
+                                        마감 직전 급변동 확인!
                                     </div>
                                 </div>
                             </div>
@@ -763,7 +806,7 @@ export default function ProtoRoundDashboard() {
                                     href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
                                     className="px-4 py-2.5 rounded-lg bg-[#0046b8] hover:bg-[#00358e] !text-white text-xs font-extrabold transition shadow-xs"
                                 >
-                                    🔓 이번 회차 전체 해금 (3,900원)
+                                    🔓 이번 회차 전체 + AI 조합 열기 (3,900원)
                                 </Link>
                                 <Link
                                     href="/ko/pricing"
@@ -794,6 +837,295 @@ export default function ProtoRoundDashboard() {
                     </div>
                 </div>
             </section>
+
+            {/* ═══════════════════════════════════════════════════════════════════════════
+                💎 실전 AI 핵심 전략 리포트 (3,900원 유료 핵심 3종 + 실시간 검증 성적표 CTA)
+                1) AI 추천 2경기 안정형 & 3경기 고효율 핵심 조합
+                2) 시장 배당 대비 AI 기대가치(+EV) Top 3 핵심 매치
+                3) 대중 쏠림 함정 정배 경보 (1경기 무료 공개 미끼 + 나머지 잠금)
+               ═══════════════════════════════════════════════════════════════════════════ */}
+            {!isSpecialGame && data.section_a_combos && (
+                <section className="rounded-2xl bg-white border-2 border-[#0046b8] p-4 sm:p-6 shadow-sm space-y-5">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-200 pb-3.5">
+                        <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="px-2.5 py-0.5 rounded bg-[#0046b8] text-white text-[11px] font-black">
+                                    💎 3-Pillar 실전 핵심 전략 리포트
+                                </span>
+                                <span className="text-xs font-bold text-slate-500">
+                                    단순 승률표가 아닌 「2·3경기 핵심 조합 + 기대가치(+EV) Top 3 + 함정 경기 경보」
+                                </span>
+                            </div>
+                            <h2 className="text-lg sm:text-xl font-black text-slate-900 mt-1">
+                                [{data.round_title}] 이번 회차 AI 핵심 조합 &amp; 기대가치·함정 진단
+                            </h2>
+                        </div>
+                        <span
+                            className={`self-start md:self-center px-3 py-1 rounded-full text-xs font-black border ${
+                                isPaidUser
+                                    ? "bg-emerald-50 text-emerald-800 border-emerald-300"
+                                    : "bg-amber-50 text-amber-900 border-amber-300"
+                            }`}
+                        >
+                            {isPaidUser ? "✅ 유료 핵심 리포트 전체 열람 중" : "🔒 유료 핵심 전략 (함정 경보 1경기 무료)"}
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        {/* 카드 1: AI 추천 2·3경기 핵심 조합 (안정형 / 고효율형) */}
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-col justify-between space-y-3">
+                            <div className="space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="px-2 py-0.5 rounded bg-[#0046b8] text-white text-[11px] font-black">
+                                        ① AI 핵심 조합 구성
+                                    </span>
+                                    <span className="text-[11px] font-extrabold text-[#0046b8]">안정 2경기 · 고효율 3경기</span>
+                                </div>
+                                <h3 className="text-sm font-black text-slate-900">
+                                    🎯 AI 추천 2경기 안정형 &amp; 3경기 고효율 핵심 조합
+                                </h3>
+
+                                {isPaidUser ? (
+                                    <div className="space-y-2.5">
+                                        {[data.section_a_combos.main_2folder, data.section_a_combos.value_3folder]
+                                            .filter(Boolean)
+                                            .map((combo, cIdx) => (
+                                                <div
+                                                    key={cIdx}
+                                                    className="rounded-lg bg-white border border-blue-200 p-2.5 space-y-1.5"
+                                                >
+                                                    <div className="flex items-center justify-between text-[11px] font-black">
+                                                        <span className="text-[#0046b8]">{combo.title}</span>
+                                                        <span className="text-emerald-700">종합확률 {combo.hit_probability_pct}%</span>
+                                                    </div>
+                                                    {(combo.picks || []).map((p) => (
+                                                        <div
+                                                            key={p.game_no}
+                                                            className="flex items-center justify-between text-xs bg-slate-50 rounded px-2 py-1"
+                                                        >
+                                                            <span className="font-bold text-slate-800 truncate">
+                                                                [{p.game_no_label}] {p.betman_home} vs {p.betman_away}
+                                                            </span>
+                                                            <span className="font-black text-[#0046b8] shrink-0 ml-1">
+                                                                {p.ai_pick_label} ({p.ai_pick_prob}%)
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ))}
+                                    </div>
+                                ) : (
+                                    <div className="space-y-2">
+                                        <div className="rounded-lg bg-white border border-blue-200 p-3 space-y-1.5">
+                                            <div className="flex items-center justify-between text-xs font-black">
+                                                <span className="text-[#0046b8]">📌 안정형 2경기 핵심 구성</span>
+                                                <span className="text-emerald-700">
+                                                    기대확률 {data.section_a_combos.main_2folder?.hit_probability_pct || 62}%
+                                                </span>
+                                            </div>
+                                            <div className="select-none blur-[4px] opacity-60 text-xs font-bold text-slate-700 space-y-1">
+                                                <div>[000번] 핵심 주력 매치 A → 1순위 단독 우위</div>
+                                                <div>[000번] 핵심 주력 매치 B → 1순위 단독 우위</div>
+                                            </div>
+                                        </div>
+                                        <div className="rounded-lg bg-white border border-indigo-200 p-3 space-y-1.5">
+                                            <div className="flex items-center justify-between text-xs font-black">
+                                                <span className="text-indigo-700">⚡ 고효율 3경기 가치 구성</span>
+                                                <span className="text-indigo-700">
+                                                    기대확률 {data.section_a_combos.value_3folder?.hit_probability_pct || 44}%
+                                                </span>
+                                            </div>
+                                            <div className="select-none blur-[4px] opacity-60 text-xs font-bold text-slate-700 space-y-1">
+                                                <div>[000번] +EV 가치 매치 A · B · C 3경기 구성</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                            {!isPaidUser && (
+                                <Link
+                                    href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                    className="block w-full py-2 rounded-lg bg-[#0046b8] hover:bg-[#00358e] !text-white text-xs font-black text-center transition"
+                                >
+                                    🔒 2·3경기 핵심 조합 확인하기 →
+                                </Link>
+                            )}
+                        </div>
+
+                        {/* 카드 2: 시장 배당 대비 AI 기대가치(+EV) Top 3 */}
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-col justify-between space-y-3">
+                            <div className="space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="px-2 py-0.5 rounded bg-emerald-700 text-white text-[11px] font-black">
+                                        ② 기대가치(+EV) Top 3
+                                    </span>
+                                    <span className="text-[11px] font-extrabold text-emerald-700">시장 대비 저평가 구간</span>
+                                </div>
+                                <h3 className="text-sm font-black text-slate-900">
+                                    📈 시장 배당 대비 AI 데이터 우위 Top 3
+                                </h3>
+
+                                <div className="space-y-2">
+                                    {(data.section_b_value_top5 || []).slice(0, 3).map((vm, vIdx) => (
+                                        <div
+                                            key={vm.game_no}
+                                            className="rounded-lg bg-white border border-emerald-200 p-2.5 space-y-1"
+                                        >
+                                            <div className="flex items-center justify-between text-[11px] font-extrabold">
+                                                <span className="text-slate-700">
+                                                    TOP {vIdx + 1} · {vm.league}
+                                                </span>
+                                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                    신뢰도 {vm.ai_confidence}%
+                                                </span>
+                                            </div>
+                                            {isPaidUser ? (
+                                                <>
+                                                    <div className="text-xs font-black text-slate-900">
+                                                        [{vm.game_no_label}] {vm.betman_home} vs {vm.betman_away} →{" "}
+                                                        <span className="text-[#0046b8]">{vm.ai_pick_label}</span> ({vm.ai_pick_prob}%)
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-600 line-clamp-2">{vm.value_reason}</p>
+                                                </>
+                                            ) : (
+                                                <div className="flex items-center justify-between pt-0.5">
+                                                    <span className="select-none blur-[4px] opacity-60 text-xs font-black text-slate-800">
+                                                        [000번] 핵심 밸류 팀A vs 팀B
+                                                    </span>
+                                                    <span className="text-[11px] font-black text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                                                        🔒 픽·확률 잠금
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                            {!isPaidUser && (
+                                <Link
+                                    href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                    className="block w-full py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 !text-white text-xs font-black text-center transition"
+                                >
+                                    🔒 +EV 기대가치 Top 3 열기 →
+                                </Link>
+                            )}
+                        </div>
+
+                        {/* 카드 3: 대중 쏠림 함정 정배 경보 (1경기 무료 공개 미끼 + 나머지 잠금) */}
+                        <div className="rounded-xl bg-rose-50/50 border border-rose-200 p-4 flex flex-col justify-between space-y-3">
+                            <div className="space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-black">
+                                        ③ 함정 정배 경보
+                                    </span>
+                                    <span className="text-[11px] font-extrabold text-rose-700">1경기 무료 체험 공개</span>
+                                </div>
+                                <h3 className="text-sm font-black text-slate-900">
+                                    ⚠️ 대중은 몰리지만 부러질 위험이 큰 함정 경기
+                                </h3>
+
+                                <div className="space-y-2">
+                                    {(data.section_c_traps || []).slice(0, 3).map((tm, tIdx) => {
+                                        const isFreeTeaser = tIdx === 0;
+                                        const showTrap = isPaidUser || isFreeTeaser;
+                                        return (
+                                            <div
+                                                key={tm.game_no}
+                                                className="rounded-lg bg-white border border-rose-200 p-2.5 space-y-1"
+                                            >
+                                                <div className="flex items-center justify-between gap-1 text-[11px] font-extrabold">
+                                                    <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                                                        {isFreeTeaser ? "🎁 무료 공개" : `🔒 함정 #${tIdx + 1}`}
+                                                    </span>
+                                                    <span className="text-rose-700">
+                                                        이변·무승부 위험 {tm.upset_or_draw_prob}%
+                                                    </span>
+                                                </div>
+                                                {showTrap ? (
+                                                    <>
+                                                        <div className="text-xs font-black text-slate-900">
+                                                            [{tm.game_no_label}] {tm.home_ko} vs {tm.away_ko}
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-700 leading-snug line-clamp-2">
+                                                            {tm.trap_reason}
+                                                        </p>
+                                                    </>
+                                                ) : (
+                                                    <div className="flex items-center justify-between pt-0.5">
+                                                        <span className="select-none blur-[4px] opacity-60 text-xs font-black text-slate-800">
+                                                            [{tm.league}] 대중 쏠림 위험 경기
+                                                        </span>
+                                                        <span className="text-[11px] font-black text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                                                            🔒 열람권 공개
+                                                        </span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                            {!isPaidUser && (
+                                <Link
+                                    href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                    className="block w-full py-2 rounded-lg bg-rose-600 hover:bg-rose-700 !text-white text-xs font-black text-center transition"
+                                >
+                                    🔒 나머지 함정 정배 경보 모두 보기 →
+                                </Link>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* 결제 버튼 바로 위: 실시간 ESPN 공식 스코어 검증 성적표 스트립 + 통합 CTA */}
+                    {!isPaidUser && (
+                        <div className="rounded-xl bg-gradient-to-r from-slate-900 via-[#003996] to-slate-900 text-white p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div className="space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[11px] font-black">
+                                        🎯 ESPN 공식 종료 스코어 실측 검증
+                                    </span>
+                                    <Link
+                                        href="/ko/archive/history"
+                                        className="text-xs font-extrabold text-amber-300 underline hover:text-amber-200"
+                                    >
+                                        성적표 &amp; 오답노트 원본 확인 →
+                                    </Link>
+                                </div>
+                                <div className="text-sm sm:text-base font-black text-white">
+                                    {verifiedStats ? (
+                                        <>
+                                            최근 72시간 실측 {verifiedStats.total_graded}경기 중{" "}
+                                            <span className="text-emerald-300">{verifiedStats.hits}경기 방어 성공</span> · 실전 마킹 종합 적중률{" "}
+                                            <span className="text-amber-300">{verifiedStats.accuracy_pct}%</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            실제 종료 경기 스코어 기반 <span className="text-amber-300">주력 단통 + 복수 방어</span> 실측 검증 공개 중
+                                        </>
+                                    )}
+                                </div>
+                                <p className="text-xs text-blue-100">
+                                    이번 회차 잠긴 핵심 경기 확률·AI 2·3경기 핵심 조합·+EV Top 3·함정 정배 경보를 3,900원으로 지금 즉시 열어보세요. (이용 중 월 패스 전환 시 3,900원 100% 차감)
+                                </p>
+                            </div>
+                            <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+                                <Link
+                                    href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                    className="px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 !text-slate-950 text-xs sm:text-sm font-black text-center shadow-sm transition whitespace-nowrap"
+                                >
+                                    🔓 이번 회차 전체 열기 (3,900원) →
+                                </Link>
+                                <Link
+                                    href="/ko/payment/request?plan=pro&billing=monthly"
+                                    className="px-4 py-3 rounded-xl bg-white/15 hover:bg-white/25 !text-white border border-white/25 text-xs font-extrabold text-center transition whitespace-nowrap"
+                                >
+                                    💎 30일 전 회차 무제한 (29,900원)
+                                </Link>
+                            </div>
+                        </div>
+                    )}
+                </section>
+            )}
 
             {/* ═══════════════════════════════════════════════════════════════════════════
                 MODE A: 축구토토 승무패(G011) / 농구토토 승5패(G027) — 14경기 통합 밸런스 리포트
@@ -851,7 +1183,7 @@ export default function ProtoRoundDashboard() {
                                 const pHome = isW5LGame && m.w5l_analysis ? m.w5l_analysis.win_prob : m.ai_home_prob;
                                 const pMid = isW5LGame && m.w5l_analysis ? m.w5l_analysis.close5_prob : m.ai_draw_prob;
                                 const pAway = isW5LGame && m.w5l_analysis ? m.w5l_analysis.lose_prob : m.ai_away_prob;
-                                const isLockedRow = !isPaidUser && (item.role !== "BANKER" || m.is_killer_pick);
+                                const isLockedRow = isMatchLockedForUser(m, item.role);
 
                                 return (
                                     <div
@@ -904,12 +1236,12 @@ export default function ProtoRoundDashboard() {
 
                                             <div className="shrink-0">
                                                 {isLockedRow ? (
-                                                    <a
-                                                        href="#community-lounge"
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-[11px]"
+                                                    <Link
+                                                        href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0046b8] hover:bg-[#00358e] !text-white font-extrabold text-[11px]"
                                                     >
-                                                        🔒 무료 열기
-                                                    </a>
+                                                        🔒 3,900원 열기
+                                                    </Link>
                                                 ) : (
                                                     <div className="inline-flex items-center gap-1">
                                                         {(["승", midLabel, "패"] as ("승" | "무" | "5" | "패")[]).map((code) => {
@@ -935,24 +1267,46 @@ export default function ProtoRoundDashboard() {
                                             </div>
                                         </div>
 
-                                        {/* 확률 게이지 바 */}
-                                        <div className="bg-slate-50 rounded-lg p-2 border border-slate-200/80 space-y-1">
-                                            <div className="flex justify-between text-[11px] font-extrabold">
-                                                <span className="text-[#0046b8]">홈승 {pHome}%</span>
-                                                <span className="text-amber-700">{midLabel} {pMid}%</span>
-                                                <span className="text-slate-700">원정승 {pAway}%</span>
+                                        {/* 확률 게이지 바 (잠긴 경기는 확률 수치까지 완전 블러 마스킹) */}
+                                        {isLockedRow ? (
+                                            <div className="relative bg-slate-100 rounded-lg p-2.5 border border-slate-200 overflow-hidden">
+                                                <div className="select-none blur-[4px] opacity-40 space-y-1">
+                                                    <div className="flex justify-between text-[11px] font-extrabold">
+                                                        <span>홈승 62%</span>
+                                                        <span>{midLabel} 21%</span>
+                                                        <span>원정승 17%</span>
+                                                    </div>
+                                                    <div className="w-full h-2 rounded-full bg-slate-300" />
+                                                </div>
+                                                <div className="absolute inset-0 flex items-center justify-center">
+                                                    <span className="px-2.5 py-0.5 rounded-full bg-white/95 border border-slate-300 text-[11px] font-black text-slate-800 shadow-2xs">
+                                                        🔒 AI 기대 확률·복수 마킹 비공개 (열람권 해금)
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
-                                                <div style={{ width: `${pHome}%` }} className="bg-[#0046b8]" />
-                                                <div style={{ width: `${pMid}%` }} className="bg-amber-500" />
-                                                <div style={{ width: `${pAway}%` }} className="bg-slate-600" />
+                                        ) : (
+                                            <div className="bg-slate-50 rounded-lg p-2 border border-slate-200/80 space-y-1">
+                                                <div className="flex justify-between text-[11px] font-extrabold">
+                                                    <span className="text-[#0046b8]">홈승 {pHome}%</span>
+                                                    <span className="text-amber-700">{midLabel} {pMid}%</span>
+                                                    <span className="text-slate-700">원정승 {pAway}%</span>
+                                                </div>
+                                                <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
+                                                    <div style={{ width: `${pHome}%` }} className="bg-[#0046b8]" />
+                                                    <div style={{ width: `${pMid}%` }} className="bg-amber-500" />
+                                                    <div style={{ width: `${pAway}%` }} className="bg-slate-600" />
+                                                </div>
                                             </div>
-                                        </div>
+                                        )}
 
                                         {/* 하단: 핵심 배지 + 1줄 요약 */}
                                         {isLockedRow ? (
-                                            <p className="text-[11px] text-slate-500 font-semibold">
-                                                🔒 경합·승부처 복수 마킹은 아래 <a href="#community-lounge" className="text-[#0046b8] underline font-bold">커뮤니티 참여</a> 또는 판매점 비치본에서 즉시 공개됩니다.
+                                            <p className="text-[11px] text-slate-600 font-semibold">
+                                                🔒 경합·핵심 승부처 확률 및 복수 마킹 근거는{" "}
+                                                <Link href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`} className="text-[#0046b8] underline font-black">
+                                                    이번 회차 열람권(3,900원)
+                                                </Link>
+                                                에서 즉시 공개됩니다.
                                             </p>
                                         ) : (
                                             <div className="space-y-1">
@@ -1004,9 +1358,8 @@ export default function ProtoRoundDashboard() {
                                         const pMid = isW5LGame && m.w5l_analysis ? m.w5l_analysis.close5_prob : m.ai_draw_prob;
                                         const pAway = isW5LGame && m.w5l_analysis ? m.w5l_analysis.lose_prob : m.ai_away_prob;
 
-                                        // 온라인 무료 유저에게는 경합/혼전 승부처(DUAL/TRIPLE_TRAP) 및 핵심 경기(총 6경기 내외)의 지표를 제한하여 오프라인 매장 방문 또는 커뮤니티 참여 유도
-                                        const isLockedRow =
-                                            !isPaidUser && (item.role !== "BANKER" || m.is_killer_pick);
+                                        // 유료 핵심 경기 및 경합 승부처(DUAL/TRIPLE_TRAP/고신뢰)는 확률·마킹·해설을 모두 잠금 처리
+                                        const isLockedRow = isMatchLockedForUser(m, item.role);
 
                                         return (
                                             <tr
@@ -1048,30 +1401,48 @@ export default function ProtoRoundDashboard() {
                                                     )}
                                                 </td>
 
-                                                {/* 4. AI 확률 vs 투표 선호도 */}
+                                                {/* 4. AI 확률 vs 투표 선호도 (잠긴 경기는 AI 확률 완전 블러 처리) */}
                                                 <td className="py-3 px-3 border-r border-slate-200">
-                                                    <div className="space-y-1">
-                                                        <div className="flex justify-between text-[11px] font-bold">
-                                                            <span className="text-[#0046b8]">AI: 승 {pHome}%</span>
-                                                            <span className="text-amber-700">
-                                                                {midLabel} {pMid}%
-                                                            </span>
-                                                            <span className="text-slate-700">패 {pAway}%</span>
-                                                        </div>
-                                                        <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
-                                                            <div style={{ width: `${pHome}%` }} className="bg-[#0046b8]" />
-                                                            <div style={{ width: `${pMid}%` }} className="bg-amber-500" />
-                                                            <div style={{ width: `${pAway}%` }} className="bg-slate-600" />
-                                                        </div>
-                                                        {m.vote_total && m.vote_total > 0 ? (
-                                                            <div className="flex justify-between text-[10px] text-slate-500 font-semibold">
-                                                                <span>선호비율:</span>
-                                                                <span>
-                                                                    승 {m.vote_home_pct}% · {midLabel} {m.vote_mid_pct}% · 패 {m.vote_away_pct}%
+                                                    {isLockedRow ? (
+                                                        <div className="relative rounded-lg bg-slate-100 border border-slate-200 p-2 overflow-hidden">
+                                                            <div className="select-none blur-[4px] opacity-40 space-y-1">
+                                                                <div className="flex justify-between text-[11px] font-bold">
+                                                                    <span>AI: 승 64%</span>
+                                                                    <span>{midLabel} 20%</span>
+                                                                    <span>패 16%</span>
+                                                                </div>
+                                                                <div className="w-full h-2 rounded-full bg-slate-300" />
+                                                            </div>
+                                                            <div className="absolute inset-0 flex items-center justify-center">
+                                                                <span className="px-2 py-0.5 rounded bg-white/95 border border-slate-300 text-[10px] font-black text-slate-800">
+                                                                    🔒 AI 확률 비공개
                                                                 </span>
                                                             </div>
-                                                        ) : null}
-                                                    </div>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="space-y-1">
+                                                            <div className="flex justify-between text-[11px] font-bold">
+                                                                <span className="text-[#0046b8]">AI: 승 {pHome}%</span>
+                                                                <span className="text-amber-700">
+                                                                    {midLabel} {pMid}%
+                                                                </span>
+                                                                <span className="text-slate-700">패 {pAway}%</span>
+                                                            </div>
+                                                            <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
+                                                                <div style={{ width: `${pHome}%` }} className="bg-[#0046b8]" />
+                                                                <div style={{ width: `${pMid}%` }} className="bg-amber-500" />
+                                                                <div style={{ width: `${pAway}%` }} className="bg-slate-600" />
+                                                            </div>
+                                                            {m.vote_total && m.vote_total > 0 ? (
+                                                                <div className="flex justify-between text-[10px] text-slate-500 font-semibold">
+                                                                    <span>선호비율:</span>
+                                                                    <span>
+                                                                        승 {m.vote_home_pct}% · {midLabel} {m.vote_mid_pct}% · 패 {m.vote_away_pct}%
+                                                                    </span>
+                                                                </div>
+                                                            ) : null}
+                                                        </div>
+                                                    )}
                                                 </td>
 
                                                 {/* 5. 구간 분류 배지 */}
@@ -1096,12 +1467,12 @@ export default function ProtoRoundDashboard() {
                                                 <td className="py-3 px-3 border-r border-slate-200 text-center bg-blue-50/20">
                                                     {isLockedRow ? (
                                                         <div className="flex flex-col items-center gap-1">
-                                                            <a
-                                                                href="#community-lounge"
-                                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-[11px] hover:bg-amber-100"
+                                                            <Link
+                                                                href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#0046b8] hover:bg-[#00358e] !text-white font-extrabold text-[11px] transition"
                                                             >
-                                                                🔒 판매점 비치본 / 라운지 열람
-                                                            </a>
+                                                                🔓 3,900원 열기 →
+                                                            </Link>
                                                         </div>
                                                     ) : (
                                                         <div className="inline-flex items-center gap-1.5">
@@ -1130,8 +1501,12 @@ export default function ProtoRoundDashboard() {
                                                 {/* 7. AI 통합 분석 근거 */}
                                                 <td className="py-3 px-3">
                                                     {isLockedRow ? (
-                                                        <p className="text-xs text-slate-500 font-semibold">
-                                                            🔒 핵심 경합·승부처 상세 해설은 <strong className="text-[#0046b8]">오프라인 판매점 전광판/A4 벽보</strong> 또는 아래 <a href="#community-lounge" className="text-[#0046b8] underline">승부예측 커뮤니티 참여</a> 시 즉시 공개됩니다.
+                                                        <p className="text-xs text-slate-600 font-semibold">
+                                                            🔒 핵심 경합·승부처 확률 및 복수 마킹 해설은{" "}
+                                                            <Link href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`} className="text-[#0046b8] underline font-black">
+                                                                이번 회차 열람권(3,900원)
+                                                            </Link>
+                                                            에서 즉시 공개됩니다.
                                                         </p>
                                                     ) : (
                                                         <div className="space-y-1.5">
@@ -1202,27 +1577,27 @@ export default function ProtoRoundDashboard() {
                                             </span>
                                         </div>
                                         <div className="text-xs text-slate-300 font-semibold">
-                                            {m.league} · {m.kickoff_display} · AI 예상 총점 {sb.expected_total_pts}점
+                                            {m.league} · {m.kickoff_display}{!isSpecialLocked ? ` · AI 예상 총점 ${sb.expected_total_pts}점` : ""}
                                         </div>
                                     </div>
 
                                     {isSpecialLocked ? (
                                         <div className="p-6 text-center space-y-3 bg-white">
                                             <p className="text-sm font-black text-slate-900">
-                                                🔒 {m.game_no}경기 ({m.home_ko} vs {m.away_ko}) 6구간 유력 득점 분포는 오프라인 판매점 비치본 또는 커뮤니티 참여 시 열람됩니다.
+                                                🔒 {m.game_no}경기 ({m.home_ko} vs {m.away_ko}) 6구간 유력 득점 분포 및 예상 득점(xPts)은 유료 열람권에서 즉시 공개됩니다.
                                             </p>
                                             <div className="flex flex-wrap justify-center gap-2">
-                                                <a
-                                                    href="#community-lounge"
-                                                    className="px-4 py-2 rounded-lg bg-[#0046b8] text-white text-xs font-extrabold"
-                                                >
-                                                    💬 아래 커뮤니티 의견 남기고 무료 열기 ↓
-                                                </a>
                                                 <Link
-                                                    href="/ko/login?mode=store"
-                                                    className="px-4 py-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-extrabold"
+                                                    href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                                    className="px-4 py-2 rounded-lg bg-[#0046b8] hover:bg-[#00358e] !text-white text-xs font-extrabold transition"
                                                 >
-                                                    🏪 판매점 모드 로그인
+                                                    🔓 이번 회차 전체 열기 (3,900원) →
+                                                </Link>
+                                                <Link
+                                                    href="/ko/pricing"
+                                                    className="px-4 py-2 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 text-xs font-extrabold"
+                                                >
+                                                    💎 30일 전 회차 무제한 (29,900원)
                                                 </Link>
                                             </div>
                                         </div>
@@ -1401,15 +1776,15 @@ export default function ProtoRoundDashboard() {
                                         🔒 [{data.round_title}] 전체 {data.total_matches}경기 중 AI 핵심 우위 경기 ({data.killer_picks_count}경기)
                                     </p>
                                     <p className="text-slate-500 text-xs">
-                                        오프라인 판매점 전광판/A4 벽보에서 확인하시거나 아래 승부예측 커뮤니티에 의견을 남기면 무료로 열립니다.
+                                        고신뢰 핵심 우위 경기의 AI 기대 확률, 추천 픽, 7-Factor 상세 해설은 이번 회차 열람권(3,900원) 또는 월 무제한 패스에서 즉시 공개됩니다.
                                     </p>
                                     <div className="flex flex-wrap justify-center gap-2 pt-1">
-                                        <a
-                                            href="#community-lounge"
-                                            className="px-4 py-2 rounded-lg bg-[#0046b8] hover:bg-[#00358e] text-white font-extrabold text-xs transition"
+                                        <Link
+                                            href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                            className="px-4 py-2 rounded-lg bg-[#0046b8] hover:bg-[#00358e] !text-white font-extrabold text-xs transition"
                                         >
-                                            💬 커뮤니티 참여하고 무료 열기 ↓
-                                        </a>
+                                            🔓 3,900원으로 핵심 우위 전체 열기 →
+                                        </Link>
                                     </div>
                                 </div>
                             )}
@@ -1496,7 +1871,7 @@ export default function ProtoRoundDashboard() {
                         {/* 모바일 전용: 가로 스크롤 없는 프로토 승부식 고대비 카드 리스트 */}
                         <div className="md:hidden divide-y divide-slate-200">
                             {filteredMatches.map((m) => {
-                                const lockedKiller = m.is_killer_pick && !isPaidUser;
+                                const lockedKiller = isMatchLockedForUser(m);
                                 return (
                                     <div key={m.game_no} className="p-3.5 bg-white space-y-2.5">
                                         {/* 상단: 경기번호 + 종목/대회/일시 */}
@@ -1531,12 +1906,12 @@ export default function ProtoRoundDashboard() {
 
                                             <div className="shrink-0">
                                                 {lockedKiller ? (
-                                                    <a
-                                                        href="#community-lounge"
-                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-[11px]"
+                                                    <Link
+                                                        href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0046b8] hover:bg-[#00358e] !text-white font-extrabold text-[11px]"
                                                     >
-                                                        🔒 킬러픽 열기
-                                                    </a>
+                                                        🔒 3,900원 열기
+                                                    </Link>
                                                 ) : (
                                                     <div className="flex flex-col items-end">
                                                         <span className="inline-block px-3 py-1 rounded-lg bg-[#0046b8] text-white font-black text-xs shadow-sm">
@@ -1550,26 +1925,47 @@ export default function ProtoRoundDashboard() {
                                             </div>
                                         </div>
 
-                                        {/* 확률 게이지 바 */}
-                                        <div className="bg-slate-50 rounded-lg p-2 border border-slate-200/80 space-y-1">
-                                            <div className="flex justify-between text-[11px] font-extrabold">
-                                                <span className="text-[#0046b8]">홈승 {m.ai_home_prob}%</span>
-                                                {m.ai_draw_prob > 0 && (
-                                                    <span className="text-amber-700">무 {m.ai_draw_prob}%</span>
-                                                )}
-                                                <span className="text-slate-700">원정승 {m.ai_away_prob}%</span>
+                                        {/* 확률 게이지 바 (잠긴 핵심 경기는 확률 수치까지 블러 마스킹) */}
+                                        {lockedKiller ? (
+                                            <div className="relative bg-slate-100 rounded-lg p-2.5 border border-slate-200 overflow-hidden">
+                                                <div className="select-none blur-[4px] opacity-40 space-y-1">
+                                                    <div className="flex justify-between text-[11px] font-extrabold">
+                                                        <span>홈승 68%</span>
+                                                        <span>원정승 32%</span>
+                                                    </div>
+                                                    <div className="w-full h-2 rounded-full bg-slate-300" />
+                                                </div>
+                                                <div className="absolute inset-0 flex items-center justify-center">
+                                                    <span className="px-2.5 py-0.5 rounded-full bg-white/95 border border-slate-300 text-[11px] font-black text-slate-800 shadow-2xs">
+                                                        🔒 고신뢰 핵심 경기 AI 확률 비공개
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
-                                                <div style={{ width: `${m.ai_home_prob}%` }} className="bg-[#0046b8]" />
-                                                <div style={{ width: `${m.ai_draw_prob}%` }} className="bg-amber-500" />
-                                                <div style={{ width: `${m.ai_away_prob}%` }} className="bg-slate-600" />
+                                        ) : (
+                                            <div className="bg-slate-50 rounded-lg p-2 border border-slate-200/80 space-y-1">
+                                                <div className="flex justify-between text-[11px] font-extrabold">
+                                                    <span className="text-[#0046b8]">홈승 {m.ai_home_prob}%</span>
+                                                    {m.ai_draw_prob > 0 && (
+                                                        <span className="text-amber-700">무 {m.ai_draw_prob}%</span>
+                                                    )}
+                                                    <span className="text-slate-700">원정승 {m.ai_away_prob}%</span>
+                                                </div>
+                                                <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
+                                                    <div style={{ width: `${m.ai_home_prob}%` }} className="bg-[#0046b8]" />
+                                                    <div style={{ width: `${m.ai_draw_prob}%` }} className="bg-amber-500" />
+                                                    <div style={{ width: `${m.ai_away_prob}%` }} className="bg-slate-600" />
+                                                </div>
                                             </div>
-                                        </div>
+                                        )}
 
                                         {/* 하단: 3대 배지 + 1줄 요약 */}
                                         {lockedKiller ? (
-                                            <p className="text-[11px] text-slate-500 font-semibold">
-                                                🔒 고신뢰 킬러픽은 아래 <a href="#community-lounge" className="text-[#0046b8] underline font-bold">커뮤니티 참여</a> 또는 판매점 비치본에서 무료 열람 가능합니다.
+                                            <p className="text-[11px] text-slate-600 font-semibold">
+                                                🔒 핵심 경기 확률·픽·전술 해설은{" "}
+                                                <Link href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`} className="text-[#0046b8] underline font-black">
+                                                    이번 회차 열람권(3,900원)
+                                                </Link>
+                                                에서 즉시 열람 가능합니다.
                                             </p>
                                         ) : (
                                             <div className="space-y-1">
@@ -1610,7 +2006,7 @@ export default function ProtoRoundDashboard() {
                                 </thead>
                                 <tbody className="divide-y divide-slate-200 text-xs">
                                     {filteredMatches.map((m, idx) => {
-                                        const lockedKiller = m.is_killer_pick && !isPaidUser;
+                                        const lockedKiller = isMatchLockedForUser(m);
                                         return (
                                             <tr
                                                 key={m.game_no}
@@ -1628,7 +2024,7 @@ export default function ProtoRoundDashboard() {
                                                                 {m.proto_market_type}
                                                             </span>
                                                         )}
-                                                        {m.is_killer_pick && (
+                                                        {(m.is_killer_pick || m.ai_confidence >= 80) && (
                                                             <span className="px-1.5 py-0.5 rounded bg-blue-100 text-[#0046b8] text-[10px] font-extrabold">
                                                                 핵심
                                                             </span>
@@ -1655,27 +2051,46 @@ export default function ProtoRoundDashboard() {
                                                     )}
                                                 </td>
                                                 <td className="py-3.5 px-3 border-r border-slate-200">
-                                                    <div className="flex justify-between text-[11px] font-bold mb-1">
-                                                        <span className="text-[#0046b8]">홈 {m.ai_home_prob}%</span>
-                                                        {m.ai_draw_prob > 0 && <span className="text-slate-600">무 {m.ai_draw_prob}%</span>}
-                                                        <span className="text-slate-700">원정 {m.ai_away_prob}%</span>
-                                                    </div>
-                                                    <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
-                                                        <div style={{ width: `${m.ai_home_prob}%` }} className="bg-[#0046b8]" />
-                                                        {m.ai_draw_prob > 0 && (
-                                                            <div style={{ width: `${m.ai_draw_prob}%` }} className="bg-slate-400" />
-                                                        )}
-                                                        <div style={{ width: `${m.ai_away_prob}%` }} className="bg-slate-700" />
-                                                    </div>
+                                                    {lockedKiller ? (
+                                                        <div className="relative rounded-lg bg-slate-100 border border-slate-200 p-2 overflow-hidden">
+                                                            <div className="select-none blur-[4px] opacity-40 space-y-1">
+                                                                <div className="flex justify-between text-[11px] font-bold">
+                                                                    <span>홈 68%</span>
+                                                                    <span>원정 32%</span>
+                                                                </div>
+                                                                <div className="w-full h-2 rounded-full bg-slate-300" />
+                                                            </div>
+                                                            <div className="absolute inset-0 flex items-center justify-center">
+                                                                <span className="px-2 py-0.5 rounded bg-white/95 border border-slate-300 text-[10px] font-black text-slate-800">
+                                                                    🔒 AI 확률 비공개
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <>
+                                                            <div className="flex justify-between text-[11px] font-bold mb-1">
+                                                                <span className="text-[#0046b8]">홈 {m.ai_home_prob}%</span>
+                                                                {m.ai_draw_prob > 0 && <span className="text-slate-600">무 {m.ai_draw_prob}%</span>}
+                                                                <span className="text-slate-700">원정 {m.ai_away_prob}%</span>
+                                                            </div>
+                                                            <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
+                                                                <div style={{ width: `${m.ai_home_prob}%` }} className="bg-[#0046b8]" />
+                                                                {m.ai_draw_prob > 0 && (
+                                                                    <div style={{ width: `${m.ai_draw_prob}%` }} className="bg-slate-400" />
+                                                                )}
+                                                                <div style={{ width: `${m.ai_away_prob}%` }} className="bg-slate-700" />
+                                                            </div>
+                                                        </>
+                                                    )}
                                                 </td>
                                                 <td className="py-3.5 px-3 text-center border-r border-slate-200 whitespace-nowrap">
                                                     {lockedKiller ? (
-                                                        <a
-                                                            href="#community-lounge"
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-extrabold text-xs"
+                                                        <Link
+                                                            href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#0046b8] hover:bg-[#00358e] !text-white font-extrabold text-xs transition"
                                                         >
-                                                            🔒 판매점/라운지 열기
-                                                        </a>
+                                                            🔓 3,900원 열기 →
+                                                        </Link>
                                                     ) : (
                                                         <div>
                                                             <span className="px-2.5 py-1 rounded bg-blue-50 border border-blue-200 text-[#0046b8] font-extrabold text-xs inline-block">
@@ -1689,8 +2104,12 @@ export default function ProtoRoundDashboard() {
                                                 </td>
                                                 <td className="py-3.5 px-3">
                                                     {lockedKiller ? (
-                                                        <p className="text-xs text-slate-500">
-                                                            🔒 핵심 우위 경기 상세 해설은 오프라인 판매점 비치본 또는 아래 커뮤니티 참여 시 공개됩니다.
+                                                        <p className="text-xs text-slate-600 font-semibold">
+                                                            🔒 고신뢰 핵심 경기 확률 및 전술 상세 해설은{" "}
+                                                            <Link href={`/ko/payment/request?plan=round_pass&billing=once&round=${data.round_id}`} className="text-[#0046b8] underline font-black">
+                                                                이번 회차 열람권(3,900원)
+                                                            </Link>
+                                                            에서 즉시 공개됩니다.
                                                         </p>
                                                     ) : (
                                                         <div className="space-y-1.5">

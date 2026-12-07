@@ -170,6 +170,26 @@ BETMAN_TEAM_DICTIONARY: Dict[str, Tuple[str, str]] = {
     "서울삼성 썬더스": ("서울 삼성 썬더스", "Seoul Samsung Thunders"),
     "서울SK": ("서울 SK 나이츠", "Seoul SK Knights"),
     "창원LG": ("창원 LG 세이커스", "Changwon LG Sakers"),
+    "창원LG 세이커스": ("창원 LG 세이커스", "Changwon LG Sakers"),
+    "울산현대모비스": ("울산 현대모비스 피버스", "Ulsan Hyundai Mobis Phoebus"),
+    "울산현대모비스 피버스": ("울산 현대모비스 피버스", "Ulsan Hyundai Mobis Phoebus"),
+    "울산모비": ("울산 현대모비스 피버스", "Ulsan Hyundai Mobis Phoebus"),
+    "울산모비스": ("울산 현대모비스 피버스", "Ulsan Hyundai Mobis Phoebus"),
+    "현대모비": ("울산 현대모비스 피버스", "Ulsan Hyundai Mobis Phoebus"),
+    "현대모비스": ("울산 현대모비스 피버스", "Ulsan Hyundai Mobis Phoebus"),
+    "모비스": ("울산 현대모비스 피버스", "Ulsan Hyundai Mobis Phoebus"),
+    "부산KCC": ("부산 KCC 이지스", "Busan KCC Egis"),
+    "부산KCC 이지스": ("부산 KCC 이지스", "Busan KCC Egis"),
+    "안양정관": ("안양 정관장 레드부스터스", "Anyang Jung Kwan Jang Red Boosters"),
+    "안양정관장": ("안양 정관장 레드부스터스", "Anyang Jung Kwan Jang Red Boosters"),
+    "고양소노": ("고양 소노 스카이거너스", "Goyang Sono Skygunners"),
+    "대구한국": ("대구 한국가스공사 페가수스", "Daegu KOGAS Pegasus"),
+    "한국가스": ("대구 한국가스공사 페가수스", "Daegu KOGAS Pegasus"),
+    "한국가스공사": ("대구 한국가스공사 페가수스", "Daegu KOGAS Pegasus"),
+    "수원KT": ("수원 KT 소닉붐", "Suwon KT Sonicboom"),
+    "원주DB": ("원주 DB 프로미", "Wonju DB Promy"),
+    "서울삼성": ("서울 삼성 썬더스", "Seoul Samsung Thunders"),
+    "서울SK 나이츠": ("서울 SK 나이츠", "Seoul SK Knights"),
     # WKBL 국내 여자농구
     "우리은행": ("아산 우리은행 우리WON", "Asan Woori Bank"),
     "BNK썸": ("부산 BNK 썸", "Busan BNK Sum"),
@@ -661,6 +681,13 @@ def _fetch_betman_discovery_sync() -> List[Dict[str, Any]]:
             slip_row = (gm_master.get("slipType") or {}).get("row") or 0
             match_count_est = 14 if gm_id in ("G011", "G027") else (3 if gm_id in ("G005", "G056") else (2 if gm_id in ("G025", "G055") else (1 if gm_id in ("G015", "G009", "G022", "G034") else slip_row)))
 
+            now_ms = int(time.time() * 1000)
+            is_expired = bool(sale_end_ms and int(sale_end_ms) <= now_ms)
+            is_selling = bool(g.get("gameMaster", {}).get("selling", True)) and not is_expired
+            if is_expired:
+                # 마감 지난 과거 회차는 메인 발매중 목록에서 제외
+                continue
+
             games_list.append({
                 "game_key": key,
                 "gm_id": gm_id,
@@ -672,7 +699,7 @@ def _fetch_betman_discovery_sync() -> List[Dict[str, Any]]:
                 "sport": meta.get("sport") or (gm_master.get("sportsItem") or {}).get("sportsItemName") or "스포츠",
                 "icon": meta.get("icon", "🏆"),
                 "full_title": f"{game_name} {round_no}회차",
-                "status_label": "발매중" if g.get("gameMaster", {}).get("selling", True) else "분석중",
+                "status_label": "발매중" if is_selling else "마감",
                 "sale_end_ms": sale_end_ms,
                 "sale_end_display": f"{_format_ms_kst(sale_end_ms)} 마감" if sale_end_ms else "발매 진행중",
                 "total_sell_amount": int(g.get("totalSellAmount") or 0),
@@ -683,39 +710,47 @@ def _fetch_betman_discovery_sync() -> List[Dict[str, Any]]:
                 "selection_guide": meta.get("selection_guide", "경기별 상세 데이터 분석 리포트"),
             })
 
-    # 프로토 승부식(G101)이 야간/전환 시간대에 protoGames에서 비어있을 경우 최신 회차(135회차, 134회차) 자동 포함
-    has_g101 = any(g["gm_id"] == "G101" for g in games_list)
-    if not has_g101:
-        proto_rounds = [
-            ("260135", 135, "11/15 (일) 22:00 마감", 48),
-            ("260134", 134, "직전 회차 · 배당/결과 분석", 48),
-        ]
+    # 프로토 승부식(G101)이 야간/회차 전환 시간대에 잠시 비어있을 경우:
+    # 과거 마감 회차(11/15 등)를 '발매중'으로 띄우지 않고, 오늘 예정된 실제 글로벌 경기 기반 실시간 분석 피드를 제공
+    has_active_g101 = any(g["gm_id"] == "G101" and g.get("status_label") == "발매중" for g in games_list)
+    if not has_active_g101:
         meta_101 = BETMAN_GAME_META["G101"]
-        for idx, (pts, rno, st_label, m_cnt) in enumerate(proto_rounds):
-            key = f"G101_{pts}"
-            if key not in seen_keys:
-                seen_keys.add(key)
-                games_list.insert(idx, {
-                    "game_key": key,
-                    "gm_id": "G101",
-                    "gm_ts": pts,
-                    "round_no": rno,
-                    "game_name": "프로토 승부식",
-                    "category": "프로토 승부식",
-                    "game_type": "PROTO",
-                    "sport": "종합",
-                    "icon": "⚡",
-                    "full_title": f"프로토 승부식 {rno}회차",
-                    "status_label": "발매중" if idx == 0 else "직전 회차",
-                    "sale_end_ms": None,
-                    "sale_end_display": st_label,
-                    "total_sell_amount": 0,
-                    "forward_amount": 0,
-                    "forward_cnt": 0,
-                    "match_count": m_cnt,
-                    "rule_summary": meta_101["rule_summary"],
-                    "selection_guide": meta_101["selection_guide"],
-                })
+        today_kst = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
+        today_label = today_kst.strftime("%m/%d")
+        key_live = "G101_LIVE"
+        if key_live not in seen_keys:
+            seen_keys.add(key_live)
+            games_list.append({
+                "game_key": key_live,
+                "gm_id": "G101",
+                "gm_ts": "LIVE",
+                "round_no": f"{today_label} 실시간",
+                "game_name": "프로토 대상경기 실시간 AI 분석",
+                "category": "프로토 승부식",
+                "game_type": "PROTO",
+                "sport": "종합",
+                "icon": "⚡",
+                "full_title": f"오늘({today_label}) 프로토·주요경기 실시간 분석",
+                "status_label": "실시간 분석",
+                "sale_end_ms": None,
+                "sale_end_display": f"{today_label} 예정 경기 기준",
+                "total_sell_amount": 0,
+                "forward_amount": 0,
+                "forward_cnt": 0,
+                "match_count": 36,
+                "rule_summary": meta_101["rule_summary"],
+                "selection_guide": meta_101["selection_guide"],
+            })
+
+    # 실제 발매중인 공식 게임이 최상단에 오도록 정렬 (승무패 -> 프로토 발매중 -> 승5패 -> 스페셜N -> 매치 -> 실시간 분석)
+    prio_map = {"G011": 0, "G101": 1, "G027": 2, "G056": 3, "G055": 4, "G015": 5, "G025": 6, "G005": 7}
+    games_list.sort(
+        key=lambda g: (
+            0 if g.get("status_label") == "발매중" else 1,
+            prio_map.get(g.get("gm_id", ""), 9),
+            g.get("sale_end_ms") or 9999999999999,
+        )
+    )
 
     # 만약 네트워크 및 Firestore 모두 초기 상태일 때의 최신 카탈로그 폴백
     if len(games_list) <= 2:
@@ -1860,10 +1895,13 @@ async def build_proto_round_report(round_id: Optional[str] = None, include_archi
             if matched_g:
                 gm_id = matched_g["gm_id"]
     else:
-        # 기본 진입("current" / None): 축구토토 승무패(G011) -> 프로토 승부식(G101) -> 첫 번째 활성 게임
-        g011_first = next((g for g in available_games if g["gm_id"] == "G011"), None)
-        g101_first = next((g for g in available_games if g["gm_id"] == "G101"), None)
-        chosen = g011_first or g101_first or (available_games[0] if available_games else None)
+        # 기본 진입("current" / None): 실제 '발매중'인 최신 회차만 최우선 선택 (승무패 -> 프로토 승부식 -> 승5패 -> 실시간 발매 게임)
+        active_only = [g for g in available_games if g.get("status_label") == "발매중"]
+        g011_first = next((g for g in active_only if g["gm_id"] == "G011"), None)
+        g101_first = next((g for g in active_only if g["gm_id"] == "G101"), None)
+        g027_first = next((g for g in active_only if g["gm_id"] == "G027"), None)
+        g101_live = next((g for g in available_games if g["game_key"] == "G101_LIVE"), None)
+        chosen = g011_first or g101_first or g027_first or (active_only[0] if active_only else None) or g101_live or (available_games[0] if available_games else None)
         if chosen:
             gm_id, gm_ts = chosen["gm_id"], str(chosen["gm_ts"])
 
@@ -1894,7 +1932,7 @@ async def build_proto_round_report(round_id: Optional[str] = None, include_archi
     game_meta = BETMAN_GAME_META.get(gm_id, BETMAN_GAME_META["G101"])
     catalog_entry = next((g for g in available_games if g["game_key"] == game_key), None)
     display_round_no = str(catalog_entry["round_no"]) if catalog_entry else _format_round_display(gm_ts)
-    round_title = f"{game_meta['game_name']} {display_round_no}회차"
+    round_title = catalog_entry["full_title"] if (catalog_entry and catalog_entry.get("gm_ts") == "LIVE") else f"{game_meta['game_name']} {display_round_no}회차"
 
     # 1. 글로벌 표준 배당/전력 데이터 로드 (반드시 await pinnacle_service.fetch_odds() 사용)
     try:
@@ -1942,7 +1980,7 @@ async def build_proto_round_report(round_id: Optional[str] = None, include_archi
         canonical_by_fid[fid] = cf
 
     # 2. 베트맨 실제 게임 경기 목록 조회 (gameInfoInq.do)
-    raw_game_data = await asyncio.to_thread(_fetch_betman_game_raw_sync, gm_id, gm_ts)
+    raw_game_data = None if gm_ts == "LIVE" else await asyncio.to_thread(_fetch_betman_game_raw_sync, gm_id, gm_ts)
     raw_betman_items: List[Dict[str, Any]] = []
 
     if gm_id != "G101":

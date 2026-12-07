@@ -293,63 +293,50 @@ export default function CommunityAndStoreLounge({
     const seedPosts: CommunityPost[] = useMemo(() => {
         const m1 = matches[0];
         const m2 = matches[2] || matches[1] || matches[0];
-        const m3 = matches[7] || matches[4] || matches[0];
-        const m4 = matches[11] || matches[5] || matches[0];
+        const m3 = matches[5] || matches[3] || matches[0];
 
         return [
             {
                 id: "seed-1",
                 round_title: roundTitle,
-                author: "수원장안분석가",
-                badge: "🏆 직전회차 12경기 예측성공",
-                store_tag: "🏪 [경기 수원시] GS25수원장안점 (순이네)",
+                author: "데이터체크",
+                badge: "📊 경기 변수 메모",
+                store_tag: "핵심 변수 체크",
                 match_label: m2 ? `${m2.game_no_label} ${m2.betman_home} vs ${m2.betman_away}` : "주요 경합 경기",
                 pick_badge: "무승부·접전 병행",
-                content: `방금 동네 판매점 PC 전광판에서 AI 밸런스 표 확인하고 왔습니다. ${
-                    m2 ? `${m2.game_no_label} ${m2.betman_home} 경기는 선호도 대비 접전 지수가 높아서 1·2순위 복수 검토가 안전해 보이네요.` : ""
-                }`,
-                likes: 19,
-                created_at: "방금 전",
+                content: m2
+                    ? `${m2.game_no_label} ${m2.betman_home} vs ${m2.betman_away}는 최근 일정 피로도랑 원정 실점 추이 보면 단통으로 가기엔 리스크가 커 보입니다. 무승부 받침까지 열어두는 게 맞을 듯요.`
+                    : "경합 구간 경기는 단통보다 1·2순위 복수 검토가 리스크 관리에 유리해 보입니다.",
+                likes: 7,
+                created_at: "1시간 전",
             },
             {
                 id: "seed-2",
                 round_title: roundTitle,
-                author: "강남데이터헌터",
-                badge: "📊 7-Factor 분석회원",
-                store_tag: "🏪 [서울 강남구] 씨티마트 (우정) 단골",
-                match_label: m3 ? `${m3.game_no_label} ${m3.betman_home} vs ${m3.betman_away}` : "단독 우위 구간",
-                pick_badge: "1순위 단독우위",
-                content: `${
-                    m3 ? `${m3.game_no_label} ${m3.home_ko} 경기는 홈 기대득점(xG) 우위가 확실해서 이번 회차 단독 우위(1순위 고정) 축으로 잡고 갑니다.` : "이번 회차 단독 우위 경기가 꽤 명확하네요."
-                } 매장 벽보 A4 출력본 보기가 깔끔해서 좋네요.`,
-                likes: 14,
-                created_at: "12분 전",
+                author: "주말승부식",
+                badge: "⚽ 일정·폼 체크",
+                store_tag: "라인업 변수",
+                match_label: m3 ? `${m3.game_no_label} ${m3.betman_home} vs ${m3.betman_away}` : "주요 승부처",
+                pick_badge: "1·2순위 복수검토",
+                content: m3
+                    ? `${m3.game_no_label} ${m3.home_ko} 쪽으로 대중 표가 많이 쏠리던데, 최근 5경기 득실 마진 보면 생각보다 접전 나올 수도 있겠네요. 다른 분들은 이 경기 어떻게 보시나요?`
+                    : "대중 투표가 한쪽으로 쏠린 경기 중 1~2곳은 항상 이변 변수가 나오는 것 같습니다.",
+                likes: 5,
+                created_at: "2시간 전",
             },
             {
                 id: "seed-3",
                 round_title: roundTitle,
-                author: "구포언더독연구소",
-                badge: "🔥 5주 연속 참여",
-                store_tag: "🏪 [부산 북구] 와따 로또앤토토",
-                match_label: m4 ? `${m4.game_no_label} ${m4.betman_home} vs ${m4.betman_away}` : "혼전 주의 구간",
-                pick_badge: "1·2순위 복수검토",
-                content: `${
-                    m4 ? `${m4.game_no_label} ${m4.home_ko} vs ${m4.away_ko} 빅매치는 대중 선호도가 한쪽으로 쏠릴 때 항상 무승부 변수가 나왔습니다.` : ""
-                } 다들 이번 회차 경합 4경기 어떻게 배분하셨나요?`,
-                likes: 11,
-                created_at: "28분 전",
-            },
-            {
-                id: "seed-4",
-                round_title: roundTitle,
-                author: "분당승무패장인",
-                badge: "✅ 실전 예측러",
-                store_tag: "🏪 [경기 성남시] IGA마트 분당차병원점",
+                author: "KBL관전러",
+                badge: "🏀 배당 흐름 체크",
+                store_tag: "마감 전 체크",
                 match_label: m1 ? `${m1.game_no_label} ${m1.betman_home} vs ${m1.betman_away}` : "1번 경기",
                 pick_badge: "홈승 단독우위",
-                content: `사장님이 매장 모니터에 스코어닉스 전광판 켜두셔서 손님들끼리 보면서 토론하기 딱 좋습니다. 첫 경기 홈 흐름 좋아 보입니다!`,
-                likes: 9,
-                created_at: "45분 전",
+                content: m1
+                    ? `${m1.game_no_label} ${m1.home_ko} 홈 성적이 워낙 안정적이라 축으로 놓고, 나머지 박빙 구간을 어떻게 좁힐지가 이번 회차 핵심이네요.`
+                    : "확실한 홈 강세 경기를 축으로 두고 박빙 구간 변수를 줄이는 전략이 중요해 보입니다.",
+                likes: 4,
+                created_at: "3시간 전",
             },
         ];
     }, [roundTitle, matches]);
@@ -405,10 +392,10 @@ export default function CommunityAndStoreLounge({
             // ignore
         }
 
-        onUnlockReward("커뮤니티 승부예측 의견 등록 보상");
+        onUnlockReward("커뮤니티 참여 1경기 체험 열람권");
         setPostAlert({
             type: "success",
-            msg: "🎉 의견이 등록되었습니다! 커뮤니티 참여 보상으로 이번 회차 잠금 지표가 모두 해제되었습니다.",
+            msg: "✅ 의견이 등록되었습니다! 참여 보상으로 잠긴 핵심 경기 중 [1경기 무료 체험 열람권]이 열렸습니다. 전체 회차 및 AI 2·3경기 핵심 조합은 3,900원 열람권에서 즉시 확인하실 수 있습니다.",
         });
     };
 
@@ -425,9 +412,9 @@ export default function CommunityAndStoreLounge({
         } catch {
             // ignore network error
         }
-        onUnlockReward(`[${st.name}] 공식 판매점 단골 추천 보상`);
+        onUnlockReward(`[${st.name}] 판매점 추천 1경기 체험 열람권`);
         setStoreAlert(
-            `🎉 [${st.region}] ${st.name} 매장에 AI 리포트 비치 추천(+1)이 완료되었습니다! 보상으로 이번 회차 전 경기 잠금이 즉시 해제되었습니다.`
+            `✅ [${st.region}] ${st.name} 매장 추천(+1)이 반영되었습니다! 보상으로 잠긴 핵심 경기 중 [1경기 무료 체험 열람권]이 열렸습니다.`
         );
     };
 
@@ -451,17 +438,17 @@ export default function CommunityAndStoreLounge({
                 if (data.store) {
                     setStores((prev) => [data.store, ...prev.filter((p) => p.id !== data.store.id)]);
                 }
-                setStoreAlert(data.message || `🎉 [${targetName}] 단골 매장 비치 요청이 접수되어 이번 회차 잠금이 해제되었습니다!`);
+                setStoreAlert(data.message || `✅ [${targetName}] 단골 매장 등록이 접수되어 잠긴 핵심 경기 중 [1경기 체험 열람권]이 지급되었습니다!`);
             } else {
-                setStoreAlert(`🎉 [${targetName}] 단골 매장 비치 요청이 접수되어 이번 회차 잠금이 해제되었습니다!`);
+                setStoreAlert(`✅ [${targetName}] 단골 매장 등록이 접수되어 잠긴 핵심 경기 중 [1경기 체험 열람권]이 지급되었습니다!`);
             }
         } catch {
-            setStoreAlert(`🎉 [${targetName}] 단골 매장 비치 요청이 접수되어 이번 회차 잠금이 해제되었습니다!`);
+            setStoreAlert(`✅ [${targetName}] 단골 매장 등록이 접수되어 잠긴 핵심 경기 중 [1경기 체험 열람권]이 지급되었습니다!`);
         }
 
         setReqStoreName("");
         setReqStoreHint("");
-        onUnlockReward("내 단골 프로토 판매점 등록 보상");
+        onUnlockReward("단골 판매점 등록 1경기 체험 열람권");
     };
 
     return (
@@ -474,10 +461,10 @@ export default function CommunityAndStoreLounge({
                 <div>
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[11px] font-black">
-                            O2O 커뮤니티 &amp; 전국 {totalStoresDb.toLocaleString()}개 공식 프로토 판매점 교차검증 DB
+                            회차별 분석 라운지 &amp; 전국 {totalStoresDb.toLocaleString()}개 공식 판매점 DB
                         </span>
                         <span className="text-xs text-blue-100 font-semibold">
-                            의견 남기기 또는 우리 동네 공식 판매점 추천 시 이번 회차 잠금 즉시 해제!
+                            의견 등록 시 잠긴 핵심 경기 중 1경기 체험 열람권 제공
                         </span>
                     </div>
                     <h2 className="text-lg sm:text-xl font-black mt-1">
@@ -520,9 +507,9 @@ export default function CommunityAndStoreLounge({
                     >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="text-xs sm:text-sm font-black text-slate-900">
-                                ✍️ 이번 [{roundTitle}] 내 예상 의견 남기기{" "}
+                                ✍️ 이번 [{roundTitle}] 경기 변수 의견 남기기{" "}
                                 <span className="text-[#0046b8]">
-                                    (등록 즉시 이번 회차 전체 경기 잠금이 무료로 열립니다!)
+                                    (등록 시 잠긴 핵심 경기 중 1경기 체험 열람 가능)
                                 </span>
                             </div>
                             <span className="text-[11px] text-slate-500 font-semibold">
@@ -584,7 +571,7 @@ export default function CommunityAndStoreLounge({
                                 type="submit"
                                 className="px-5 py-2.5 rounded-lg bg-[#0046b8] hover:bg-[#00358e] text-white font-black text-xs shrink-0 transition cursor-pointer"
                             >
-                                💬 의견 등록 &amp; 잠금 해제
+                                💬 의견 등록 (1경기 체험 열람)
                             </button>
                         </div>
 
