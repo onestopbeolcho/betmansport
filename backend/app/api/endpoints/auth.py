@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Dict, Optional
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
@@ -22,6 +22,20 @@ class UserCreate(BaseModel):
     nickname: str = ""
     full_name: str = ""
     phone: str = ""
+    attribution: Optional[Dict[str, Any]] = None
+
+
+def _extract_attribution_fields(attr: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    if not isinstance(attr, dict):
+        return {}
+    out: Dict[str, str] = {}
+    for k in ("acquisition_source", "utm_source", "utm_medium", "utm_campaign", "referrer", "landing_path", "last_source"):
+        v = str(attr.get(k) or "").strip()
+        if v:
+            out[k] = v[:300]
+    if "acquisition_source" not in out and out.get("utm_source"):
+        out["acquisition_source"] = out["utm_source"]
+    return out
 
 
 class Token(BaseModel):
@@ -75,6 +89,7 @@ async def register(user_in: UserCreate):
         "role": "free",
         "full_name": user_in.full_name,
         "phone": user_in.phone,
+        **_extract_attribution_fields(user_in.attribution),
     }
 
     new_user = await create_user(user_data)
@@ -136,6 +151,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
 
 class GoogleAuthRequest(BaseModel):
     id_token: str
+    attribution: Optional[Dict[str, Any]] = None
 
 
 @router.post("/google", response_model=Token)
@@ -166,6 +182,7 @@ async def google_login(req: GoogleAuthRequest):
 
     # Find or create user
     user = await get_user_by_email(email)
+    attr_fields = _extract_attribution_fields(req.attribution)
     if not user:
         nickname = decoded.get("name", "")
         if not nickname:
@@ -177,11 +194,17 @@ async def google_login(req: GoogleAuthRequest):
             "role": "free",
             "auth_provider": "phone" if sign_in_provider == "phone" else "google",
             "firebase_uid": firebase_uid,
+            **attr_fields,
         }
         if phone:
             user_data["phone"] = phone
         user = await create_user(user_data)
-        logger.info(f"New {user_data['auth_provider']} user created: {email}")
+        logger.info(f"New {user_data['auth_provider']} user created: {email} (src={attr_fields.get('acquisition_source', 'direct')})")
+    elif attr_fields and not user.get("acquisition_source"):
+        try:
+            await update_user(user["id"], attr_fields)
+        except Exception:
+            pass
 
     return {
         "access_token": security.create_access_token(user["id"]),

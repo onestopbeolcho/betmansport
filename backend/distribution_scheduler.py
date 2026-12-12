@@ -149,7 +149,7 @@ async def run_distribution_pipeline(mode: str = "marketing", use_avatar: bool = 
         f"컨셉 테마: <b>{ko_res.get('concept', 'QUANT_RADAR')} ({ko_res.get('voice', '-')})</b>\n"
         f"무료 샘플: <b>{ko_res.get('free_match', '-')}</b>\n"
         f"📺 유튜브 쇼츠: <a href=\"{yt_link}\">{yt_link}</a>\n"
-        f"🌐 베트맨 전 게임 통합 리포트: https://scorenix.com/ko"
+        f"🌐 베트맨 전 게임 통합 리포트: https://scorenix.com/ko?utm_source=telegram&utm_medium=alert"
     )
     send_telegram_alert(alert_msg)
 

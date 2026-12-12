@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Any, Dict, Optional
 from pydantic import BaseModel
 
 from app.models.user_db import (
@@ -101,6 +102,8 @@ class VerifyRequest(BaseModel):
     payment_id: str   # 프론트에서 생성한 paymentId
     plan_id: str      # "round_pass", "pro", or "vip"
     billing: str = "monthly"  # "monthly" or "annual"
+    context: Optional[str] = ""
+    attribution: Optional[Dict[str, Any]] = None
 
 
 class CancelRequest(BaseModel):
@@ -186,9 +189,32 @@ async def verify_payment(
             user_updates["full_name"] = buyer_name
         if buyer_phone:
             user_updates["phone"] = buyer_phone
+        # 유입 출처(Attribution) 추출 — 요청값 우선, 없으면 회원 최초 유입 출처 폴백
+        req_attr = req.attribution if isinstance(req.attribution, dict) else {}
+        existing_user_doc = await get_user_by_id(user_id) or {}
+        acq_source = (
+            str(req_attr.get("acquisition_source") or "").strip()
+            or str(req_attr.get("utm_source") or "").strip()
+            or str(existing_user_doc.get("acquisition_source") or "").strip()
+            or "direct"
+        )
+        utm_source = str(req_attr.get("utm_source") or existing_user_doc.get("utm_source") or acq_source).strip()
+        utm_medium = str(req_attr.get("utm_medium") or existing_user_doc.get("utm_medium") or "").strip()
+        utm_campaign = str(req_attr.get("utm_campaign") or existing_user_doc.get("utm_campaign") or "").strip()
+        referrer = str(req_attr.get("referrer") or existing_user_doc.get("referrer") or "").strip()[:300]
+        landing_path = str(req_attr.get("landing_path") or existing_user_doc.get("landing_path") or "").strip()[:200]
+        last_source = str(req_attr.get("last_source") or acq_source).strip()
+
+        if acq_source and not existing_user_doc.get("acquisition_source"):
+            user_updates["acquisition_source"] = acq_source
+            user_updates["utm_source"] = utm_source
+            if utm_medium:
+                user_updates["utm_medium"] = utm_medium
+            if referrer:
+                user_updates["referrer"] = referrer
         await update_user(user_id, user_updates)
 
-        # 결제 기록 저장 (실제 PG 구매자 성명 및 전화번호 함께 기록)
+        # 결제 기록 저장 (실제 PG 구매자 성명·전화번호 + 유입 출처 Attribution 함께 기록)
         await create_payment({
             "user_id": user_id,
             "plan_id": req.plan_id,
@@ -199,9 +225,17 @@ async def verify_payment(
             "buyer_name": buyer_name,
             "buyer_phone": buyer_phone,
             "status": "completed",
+            "acquisition_source": acq_source,
+            "last_source": last_source,
+            "utm_source": utm_source,
+            "utm_medium": utm_medium,
+            "utm_campaign": utm_campaign,
+            "referrer": referrer,
+            "landing_path": landing_path,
+            "context": (req.context or "")[:200],
         })
 
-        logger.info(f"✅ 결제 검증 완료: user={user_id}, plan={req.plan_id}, amount={paid_amount}")
+        logger.info(f"✅ 결제 검증 완료: user={user_id}, plan={req.plan_id}, amount={paid_amount}, src={acq_source}")
 
         return {
             "success": True,

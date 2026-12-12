@@ -100,11 +100,25 @@ async def get_admin_overview(limit: int = 200, admin_id: str = Depends(require_a
         safe_users.append(u_copy)
         user_map[u_copy.get("id")] = u_copy
 
-    # 중복 웹훅 결제 레코드 제외한 실매출 및 전체 결제 목록 정리
+    # 중복 웹훅 결제 레코드 제외한 실매출, 전체 결제 목록 및 채널별 유입(Attribution) 집계
     seen_portone_ids = set()
     total_revenue_krw = 0
     unique_paid_count = 0
     enriched_payments = []
+    channel_stats: dict = {}
+
+    def _bump_channel(src: str, signup: int = 0, paid: int = 0, rev: int = 0):
+        key = (src or "unknown").strip().lower() or "unknown"
+        if key not in channel_stats:
+            channel_stats[key] = {"channel": key, "signups": 0, "paid_count": 0, "revenue_krw": 0}
+        channel_stats[key]["signups"] += signup
+        channel_stats[key]["paid_count"] += paid
+        channel_stats[key]["revenue_krw"] += rev
+
+    for u_copy in safe_users:
+        src = str(u_copy.get("acquisition_source") or u_copy.get("utm_source") or "untracked").strip()
+        u_copy["acquisition_source"] = src
+        _bump_channel(src, signup=1)
 
     for p in payments:
         p_copy = dict(p)
@@ -120,6 +134,13 @@ async def get_admin_overview(limit: int = 200, admin_id: str = Depends(require_a
         else:
             p_copy["user_nickname"] = real_buyer_name or nickname or "-"
         p_copy["user_phone"] = p_copy.get("buyer_phone") or u_info.get("phone") or "-"
+        p_src = str(
+            p_copy.get("acquisition_source")
+            or p_copy.get("utm_source")
+            or u_info.get("acquisition_source")
+            or "untracked"
+        ).strip()
+        p_copy["acquisition_source"] = p_src
 
         portone_id = p_copy.get("portone_payment_id") or p_copy.get("id")
         status = str(p_copy.get("status", "")).lower()
@@ -131,10 +152,16 @@ async def get_admin_overview(limit: int = 200, admin_id: str = Depends(require_a
                 total_revenue_krw += amount
                 unique_paid_count += 1
                 p_copy["is_duplicate_log"] = False
+                _bump_channel(p_src, paid=1, rev=amount)
             else:
                 p_copy["is_duplicate_log"] = True
 
         enriched_payments.append(p_copy)
+
+    attribution_summary = sorted(
+        channel_stats.values(),
+        key=lambda x: (-x["revenue_krw"], -x["paid_count"], -x["signups"]),
+    )
 
     return {
         "summary": {
@@ -144,6 +171,7 @@ async def get_admin_overview(limit: int = 200, admin_id: str = Depends(require_a
             "unique_payments_count": unique_paid_count,
             "total_revenue_krw": total_revenue_krw,
         },
+        "attribution_summary": attribution_summary,
         "users": safe_users,
         "payments": enriched_payments,
     }

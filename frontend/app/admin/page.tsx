@@ -16,6 +16,14 @@ interface UserRecord {
     subscription_plan?: string;
     subscription_expires_at?: string;
     created_at?: string;
+    acquisition_source?: string;
+}
+
+interface AttributionStat {
+    channel: string;
+    signups: number;
+    paid_count: number;
+    revenue_krw: number;
 }
 
 interface PaymentRecord {
@@ -33,6 +41,7 @@ interface PaymentRecord {
     created_at?: string;
     portone_payment_id?: string;
     is_duplicate_log?: boolean;
+    acquisition_source?: string;
 }
 
 interface OverviewSummary {
@@ -64,6 +73,7 @@ export default function AdminPage() {
     });
     const [users, setUsers] = useState<UserRecord[]>([]);
     const [payments, setPayments] = useState<PaymentRecord[]>([]);
+    const [attributionStats, setAttributionStats] = useState<AttributionStat[]>([]);
     const [dataLoading, setDataLoading] = useState(true);
     const [errorMsg, setErrorMsg] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
@@ -109,6 +119,7 @@ export default function AdminPage() {
                 });
                 setUsers(data.users || []);
                 setPayments(data.payments || []);
+                setAttributionStats(data.attribution_summary || []);
                 if (!simTargetUserId && data.users?.length > 0) {
                     setSimTargetUserId(user?.id || data.users[0].id);
                 }
@@ -404,6 +415,37 @@ export default function AdminPage() {
                         </div>
                     </div>
                 </div>
+
+                {/* 채널별 유입 · 가입 · 결제 매출 Attribution 리포트 */}
+                {attributionStats.length > 0 && (
+                    <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div className="text-xs font-black text-slate-900">
+                                📡 채널별 가입 · 결제 매출 추적 (UTM &amp; Referrer Attribution)
+                            </div>
+                            <span className="text-[11px] text-slate-500 font-semibold">
+                                신규 가입·결제부터 스레드/인스타/유튜브/블로그/구글/네이버 자동 분류
+                            </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {attributionStats.map((st) => (
+                                <div
+                                    key={st.channel}
+                                    className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center gap-2"
+                                >
+                                    <span className="px-2 py-0.5 rounded bg-[#0046b8] text-white font-black text-[11px]">
+                                        {st.channel}
+                                    </span>
+                                    <span className="font-bold text-slate-700">가입 {st.signups}명</span>
+                                    <span className="text-slate-300">|</span>
+                                    <span className="font-black text-emerald-700">
+                                        결제 {st.paid_count}건 ({st.revenue_krw.toLocaleString()}원)
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {/* 모바일 터치 최적화 탭 바 */}
                 <div className="flex overflow-x-auto gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs no-scrollbar">

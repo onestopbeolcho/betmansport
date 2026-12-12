@@ -137,23 +137,49 @@ class BufferService:
             logger.error(f"Buffer channels error: {e}")
             return []
 
+    def _inject_channel_utm(self, text: str, service: str) -> str:
+        """모든 scorenix.com 링크에 채널별 고유 utm_source 자동 부착/치환 (threads/instagram/twitter 등 분리)"""
+        import re
+        from urllib.parse import urlparse, parse_qsl, urlencode, urlunparse
+
+        ch_tag = re.sub(r"[^a-z0-9_]", "", (service or "social").lower()) or "social"
+
+        def _repl(match):
+            raw_url = match.group(0)
+            # trailing punctuation guard
+            trail = ""
+            while raw_url and raw_url[-1] in ").,!?\"'":
+                trail = raw_url[-1] + trail
+                raw_url = raw_url[:-1]
+            try:
+                parsed = urlparse(raw_url)
+                qs = dict(parse_qsl(parsed.query, keep_blank_values=True))
+                qs["utm_source"] = ch_tag
+                qs["utm_medium"] = "social_auto"
+                new_url = urlunparse(parsed._replace(query=urlencode(qs)))
+                return new_url + trail
+            except Exception:
+                return match.group(0)
+
+        return re.sub(r"https://scorenix\.com[^\s)]*", _repl, text or "")
+
     def _compact_for_twitter(self, text: str) -> str:
         """Twitter/X 280자 제한에 맞춰 핵심 요약본 자동 생성"""
         lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
         if not lines:
-            return "⚡ Scorenix AI 스포츠 승률 분석 리포트 👉 https://scorenix.com/ko/analysis"
+            return "⚡ Scorenix AI 스포츠 승률 분석 리포트 👉 https://scorenix.com/hub/proto-latest?utm_source=twitter&utm_medium=social_auto"
         core = "\n".join(lines[:4])
         if len(core) > 115:
             core = core[:112] + "..."
         if "scorenix.com" not in core:
-            core += "\n👉 https://scorenix.com/ko/analysis"
+            core += "\n👉 https://scorenix.com/hub/proto-latest?utm_source=twitter&utm_medium=social_auto"
         return core
 
     def _compact_for_threads(self, text: str) -> str:
-        """Threads(스레드) 500자 제한에 맞춰 핵심 분석 + 공식 사이트/유튜브/인스타그램/블로그 상호 링크 보존"""
+        """Threads(스레드) 500자 제한에 맞춰 핵심 분석 + 채널 UTM 링크 + 공식 채널 보존"""
         cross_footer = (
             "\n\n🔗 공식 채널"
-            "\n🌐 AI분석: https://scorenix.com/ko/analysis"
+            "\n🌐 AI분석: https://scorenix.com/ko?utm_source=threads&utm_medium=social_auto"
             "\n🎬 유튜브: https://www.youtube.com/@스코어닉스"
             "\n📸 인스타: https://www.instagram.com/scorenix_official/"
             "\n✍️ 블로그: https://official-scorenix.blogspot.com"
@@ -179,13 +205,13 @@ class BufferService:
         return body + cross_footer
 
     def _format_for_instagram(self, text: str) -> str:
-        """Instagram 캡션용: 공식 사이트 + 유튜브 쇼츠 + 쓰레드 + 구글 블로그 상호 링크 블록 자동 포함"""
+        """Instagram 캡션용: 채널 UTM 공식 링크 + 유튜브 쇼츠 + 쓰레드 + 구글 블로그"""
         clean = (text or "").strip()
         cross_block = (
             "\n\n━━━━━━━━━━━━━━━━━━\n"
             "🔗 [스코어닉스 공식 채널 네트워크]\n"
-            "🌐 일일 무료 AI 샘플 & +EV 밸류 리포트: https://scorenix.com/ko/analysis (프로필 링크 클릭!)\n"
-            "☕ Basic Pass (월 3,900원 커피 한 잔 값): https://scorenix.com/ko/pricing\n"
+            "🌐 최신 회차 AI 분석 허브: https://scorenix.com/ko?utm_source=instagram&utm_medium=social_auto (프로필 링크 클릭!)\n"
+            "☕ 1회차 즉시 열람권 (3,900원): https://scorenix.com/ko/pricing?utm_source=instagram&utm_medium=social_auto\n"
             "🎬 공식 유튜브 쇼츠: https://www.youtube.com/@스코어닉스\n"
             "🧵 공식 쓰레드: https://www.threads.com/@scorenix_official\n"
             "✍️ 공식 구글 블로그: https://official-scorenix.blogspot.com"
@@ -263,6 +289,9 @@ class BufferService:
                 channel_text = self._format_for_instagram(text)
             else:
                 channel_text = text
+
+            # 채널별 고유 utm_source 자동 강제 주입 (threads / instagram / twitter 등 분리)
+            channel_text = self._inject_channel_utm(channel_text, service or "social")
 
             post_input: Dict = {
                 "text": channel_text,

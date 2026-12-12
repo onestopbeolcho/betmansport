@@ -5,6 +5,7 @@ import { useSearchParams, usePathname } from 'next/navigation';
 import Navbar from '../../../components/Navbar';
 import { useAuth } from '../../../context/AuthContext';
 import { i18n } from '../../../lib/i18n-config';
+import { getAttributionPayload } from '../../../lib/attribution';
 
 export default function PaymentCompletePage() {
     return (
@@ -92,7 +93,11 @@ function PaymentCompleteContent() {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`,
                 },
-                body: JSON.stringify({ payment_id: paymentId, plan_id: planId }),
+                body: JSON.stringify({
+                    payment_id: paymentId,
+                    plan_id: planId,
+                    attribution: getAttributionPayload(),
+                }),
             });
 
             if (!res.ok) {

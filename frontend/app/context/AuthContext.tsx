@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { signInWithPopup, ConfirmationResult } from 'firebase/auth';
 import { auth, googleProvider, RecaptchaVerifier, signInWithPhoneNumber } from '../../lib/firebase';
+import { captureAttribution, getAttributionPayload } from '../lib/attribution';
 
 interface User {
     id: string;
@@ -64,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, [apiUrl]);
 
     useEffect(() => {
+        captureAttribution();
         const stored = localStorage.getItem('token');
         if (stored) {
             setToken(stored);
@@ -98,7 +100,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const res = await fetch(`${apiUrl}/api/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password, nickname, full_name: full_name || '', phone: phone || '' }),
+            body: JSON.stringify({
+                email,
+                password,
+                nickname,
+                full_name: full_name || '',
+                phone: phone || '',
+                attribution: getAttributionPayload(),
+            }),
         });
 
         if (!res.ok) {
@@ -119,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const res = await fetch(`${apiUrl}/api/auth/google`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id_token: idToken }),
+            body: JSON.stringify({ id_token: idToken, attribution: getAttributionPayload() }),
         });
 
         if (!res.ok) {
@@ -151,7 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const res = await fetch(`${apiUrl}/api/auth/google`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id_token: idToken }),
+            body: JSON.stringify({ id_token: idToken, attribution: getAttributionPayload() }),
         });
 
         if (!res.ok) {

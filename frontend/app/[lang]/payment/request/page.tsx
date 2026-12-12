@@ -7,6 +7,7 @@ import DeadlineBanner from '../../../components/DeadlineBanner';
 import { useAuth } from '../../../context/AuthContext';
 import { useDictionary } from '../../../context/DictionaryContext';
 import { i18n } from '../../../lib/i18n-config';
+import { getAttributionPayload } from '../../../lib/attribution';
 import * as PortOne from '@portone/browser-sdk/v2';
 
 const PLANS: Record<string, Record<string, { name: string; orderLabel: string; price: number; features: string[] }>> = {
@@ -264,7 +265,13 @@ function PaymentRequestContent() {
             const verifyRes = await fetch(`${apiUrl}/api/payments/verify`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                body: JSON.stringify({ payment_id: paymentId, plan_id: planId, billing: billingParam }),
+                body: JSON.stringify({
+                    payment_id: paymentId,
+                    plan_id: planId,
+                    billing: billingParam,
+                    context: contextParam || '',
+                    attribution: getAttributionPayload(),
+                }),
             });
 
             if (!verifyRes.ok) {
