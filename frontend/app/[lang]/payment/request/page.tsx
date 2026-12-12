@@ -112,6 +112,8 @@ function PaymentRequestContent() {
     const planId = searchParams.get('plan') || 'pro';
     const billingParam = searchParams.get('billing') === 'annual' ? 'annual' : 'monthly';
     const upgradeParam = searchParams.get('upgrade') === 'round_credit';
+    const contextParam = (searchParams.get('context') || '').trim();
+    const fromPseo = searchParams.get('from') === 'pseo';
     const currentLang = i18n.locales.find((l) => pathname.startsWith(`/${l}/`) || pathname === `/${l}`) || i18n.defaultLocale;
     const currency = currentLang === 'en' ? 'USD' : 'KRW';
     const planSet = PLANS[currentLang] || PLANS.ko;
@@ -297,6 +299,11 @@ function PaymentRequestContent() {
                     <div className="text-center p-4 rounded-xl bg-blue-50/70 border border-blue-200">
                         <p className="text-xs font-extrabold text-[#0046b8]">선택한 디지털 리포트 이용권</p>
                         <p className="text-lg font-black mt-1 text-slate-900">{plan.name}</p>
+                        {(contextParam || fromPseo) && (
+                            <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-blue-300 text-[#0046b8] text-xs font-extrabold shadow-xs">
+                                🎯 연결된 분석 컨텍스트: {contextParam || '상설 AI 분석 허브 리포트'}
+                            </div>
+                        )}
                         {hasRoundPassCredit && (
                             <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-black">
                                 🎁 1회차 열람권 결제금액 3,900원 전액 차감 적용! (정상가 {formatPrice(baseAmount)})

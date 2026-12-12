@@ -392,30 +392,46 @@ async def _load_enriched_matches() -> list:
 
 @router.get("/sitemap.xml")
 async def dynamic_sitemap():
-    """24/7 무인 자동 갱신 XML 사이트맵 (날짜별 허브 + 개별 경기 전체 포함)"""
-    matches = await _load_enriched_matches()
+    """24/7 무인 자동 갱신 XML 사이트맵 (영구 상설 허브 45개 + 핵심 서비스 + 베트맨 활성 회차 병합, 소모성 일회성 경기 URL 제외)"""
     today_str = datetime.now(KST).strftime("%Y-%m-%d")
 
     static_routes = [
         ("/ko/", "1.0", "daily"),
         ("/ko/analysis/", "0.95", "hourly"),
-        ("/ko/bets/", "0.9", "hourly"),
+        ("/ko/archive/history", "0.92", "daily"),
+        ("/ko/bets/", "0.88", "hourly"),
         ("/ko/standings/", "0.85", "daily"),
         ("/ko/pricing/", "0.85", "weekly"),
-        ("/ko/manual/", "0.8", "weekly"),
-        ("/ko/date/today", "0.95", "hourly"),
+        ("/ko/manual/", "0.80", "weekly"),
+        ("/ko/stores/", "0.85", "weekly"),
     ]
 
     urls_xml = []
-    for path, prio, freq in static_routes:
+    seen_locs = set()
+
+    def _add_url(loc: str, prio: str, freq: str):
+        if loc in seen_locs:
+            return
+        seen_locs.add(loc)
         urls_xml.append(
             f"  <url>\n"
-            f"    <loc>https://scorenix.com{path}</loc>\n"
+            f"    <loc>{loc}</loc>\n"
             f"    <lastmod>{today_str}</lastmod>\n"
             f"    <changefreq>{freq}</changefreq>\n"
             f"    <priority>{prio}</priority>\n"
             f"  </url>"
         )
+
+    for path, prio, freq in static_routes:
+        _add_url(f"https://scorenix.com{path}", prio, freq)
+
+    # 영구 고정 상설 허브 45개 자동 병합 (/hub, /hub/*, /league/*, /team/*-proto-stats)
+    try:
+        from app.api.endpoints.seo_hubs import get_all_evergreen_sitemap_entries
+        for entry in get_all_evergreen_sitemap_entries():
+            _add_url(entry["loc"], entry["priority"], entry["freq"])
+    except Exception as _he:
+        logger.warning(f"Sitemap evergreen hubs error: {_he}")
 
     # 베트맨 발매 회차별 SEO 랜딩페이지 (/ko/round/G011_260065, /ko/round/G101_260129 등)
     try:
@@ -424,44 +440,12 @@ async def dynamic_sitemap():
         for g in (cat.get("games") or []):
             gkey = g.get("game_key")
             if gkey:
-                urls_xml.append(
-                    f"  <url>\n"
-                    f"    <loc>https://scorenix.com/ko/round/{gkey}</loc>\n"
-                    f"    <lastmod>{today_str}</lastmod>\n"
-                    f"    <changefreq>hourly</changefreq>\n"
-                    f"    <priority>0.98</priority>\n"
-                    f"  </url>"
-                )
+                _add_url(f"https://scorenix.com/ko/round/{gkey}", "0.95", "hourly")
     except Exception as _re:
         logger.warning(f"Sitemap betman rounds error: {_re}")
 
-    # 날짜별 허브 페이지 (/ko/date/YYYY-MM-DD)
-    unique_dates = sorted({m["date"] for m in matches})
-    for d_str in unique_dates:
-        urls_xml.append(
-            f"  <url>\n"
-            f"    <loc>https://scorenix.com/ko/date/{d_str}</loc>\n"
-            f"    <lastmod>{today_str}</lastmod>\n"
-            f"    <changefreq>hourly</changefreq>\n"
-            f"    <priority>0.92</priority>\n"
-            f"  </url>"
-        )
-
-    # 개별 경기 상세 페이지 (/ko/match/YYYY-MM-DD/slug)
-    seen_locs = set()
-    for m in matches:
-        loc = f"https://scorenix.com/ko/match/{m['date']}/{m['slug']}"
-        if loc in seen_locs:
-            continue
-        seen_locs.add(loc)
-        urls_xml.append(
-            f"  <url>\n"
-            f"    <loc>{loc}</loc>\n"
-            f"    <lastmod>{today_str}</lastmod>\n"
-            f"    <changefreq>daily</changefreq>\n"
-            f"    <priority>0.85</priority>\n"
-            f"  </url>"
-        )
+    # ※ 일회성 소모성 URL(/ko/match/YYYY-MM-DD/..., /ko/date/YYYY-MM-DD)은
+    #    색인 전 경기 종료로 인한 크롤 버짓 낭비를 막기 위해 사이트맵에서 제외하고 noindex, follow 처리합니다.
 
     xml_content = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -552,7 +536,7 @@ async def ssr_date_hub_page(date: str):
   <title>{html.escape(title)}</title>
   <meta name="description" content="{html.escape(desc)}" />
   <meta name="keywords" content="{clean_date} 스포츠분석, {kr_date} 축구분석, 프로토 승부식 분석, 해외축구 AI 승률 예측, MLB 분석, NBA 분석, Scorenix" />
-  <meta name="robots" content="index, follow" />
+  <meta name="robots" content="noindex, follow" />
   <link rel="canonical" href="{canonical}" />
 {FAVICON_HEAD_TAGS}
   <meta property="og:title" content="{html.escape(title)}" />
@@ -758,7 +742,7 @@ async def ssr_match_detail_page(date: str, slug: str):
   <title>{html.escape(title)}</title>
   <meta name="description" content="{html.escape(desc)}" />
   <meta name="keywords" content="{html.escape(home_ko)}, {html.escape(away_ko)}, {html.escape(home_ko)} vs {html.escape(away_ko)}, {html.escape(home_ko)} {html.escape(away_ko)} 분석, {target['date']} 스포츠분석, {html.escape(league)} 승부예측, 프로토 AI 분석, 배트맨토토 배당 분석, Scorenix, 스코어닉스" />
-  <meta name="robots" content="index, follow" />
+  <meta name="robots" content="noindex, follow" />
   <link rel="canonical" href="{canonical}" />
 {FAVICON_HEAD_TAGS}
   <meta property="og:title" content="{html.escape(title)}" />

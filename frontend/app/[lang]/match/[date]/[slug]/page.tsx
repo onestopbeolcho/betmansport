@@ -336,6 +336,10 @@ export async function generateMetadata({ params }: MatchPageProps): Promise<Meta
     return {
         title: { absolute: title },
         description,
+        robots: {
+            index: false,
+            follow: true,
+        },
         openGraph: {
             title,
             description,

@@ -1,7 +1,91 @@
+# Scorenix Technical SEO & GEO Robots Policy
 User-agent: *
 Allow: /
+Allow: /hub
+Allow: /league/
+Allow: /team/
+Allow: /ko/stores/
+Allow: /llms.txt
+Disallow: /admin
 Disallow: /admin/
-Disallow: /mypage/
+Disallow: /ko/admin
+Disallow: /ko/admin/
+Disallow: /payment
 Disallow: /payment/
+Disallow: /ko/payment
+Disallow: /ko/payment/
+Disallow: /mypage
+Disallow: /mypage/
+Disallow: /ko/mypage
+Disallow: /ko/mypage/
+Disallow: /login
+Disallow: /ko/login
+Disallow: /register
+Disallow: /ko/register
+Disallow: /api/
+
+# AI Search & Generative Engine Optimization (GEO) Crawlers
+User-agent: GPTBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: anthropic-ai
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: Yeti
+Allow: /
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
 
 Sitemap: https://scorenix.com/sitemap.xml

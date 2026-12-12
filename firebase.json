@@ -20,11 +20,69 @@
       "**/.*",
       "**/node_modules/**",
       "sitemap.xml",
+      "robots.txt",
+      "llms.txt",
       "ko/match/**"
     ],
     "rewrites": [
       {
         "source": "/sitemap.xml",
+        "run": {
+          "serviceId": "scorenix-backend",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/robots.txt",
+        "run": {
+          "serviceId": "scorenix-backend",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/llms.txt",
+        "run": {
+          "serviceId": "scorenix-backend",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/hub",
+        "run": {
+          "serviceId": "scorenix-backend",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/hub/**",
+        "run": {
+          "serviceId": "scorenix-backend",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/directory",
+        "run": {
+          "serviceId": "scorenix-backend",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/directory/**",
+        "run": {
+          "serviceId": "scorenix-backend",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/league/**",
+        "run": {
+          "serviceId": "scorenix-backend",
+          "region": "asia-northeast3"
+        }
+      },
+      {
+        "source": "/team/**",
         "run": {
           "serviceId": "scorenix-backend",
           "region": "asia-northeast3"

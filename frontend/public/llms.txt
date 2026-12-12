@@ -1,0 +1,40 @@
+# Scorenix (스코어닉스) — AI Sports Data Analytics & Betman Proto Quantitative Hub
+
+> Scorenix is a Korean sports data analytics SaaS platform providing real-time de-vigged global odds probabilities, Dixon-Coles Poisson expected goals (xG), NBA/KBL Gaussian score-bracket modeling, and official Betman Proto/Toto quantitative reports.
+
+- Domain: https://scorenix.com
+- Language: Korean (primary), English, Japanese, Chinese
+- Directory: https://scorenix.com/hub
+
+## Data Sources & Quantitative Methodology
+1. **Pillar 1 — De-vigged Global Market Probability (45%)**: Power-method margin removal applied to global consensus odds (Pinnacle / DraftKings / ESPN Bet) to derive true win/draw/loss probabilities and +EV value anomalies against domestic Betman odds.
+2. **Pillar 2 — Score Distribution Simulation (30%)**:
+   - Soccer: 9×9 Dixon-Coles Poisson bivariate expected goals (xG) model computing exact score distributions, Over/Under 2.5 goals probabilities, and draw-inflation adjustments.
+   - Basketball (NBA/KBL): Gaussian CDF margin and total-point distribution model using live team PPG, Opponent PPG, and pace-adjusted scoring rates for 5-point-margin (승5패) and 6-bracket score predictions.
+3. **Pillar 3 — 7-Factor Tactical & Momentum Index (25%)**: Live ESPN standings, goal/point differentials, recent 5-match W-D-L form, home/away splits, and crowd vote overheat detection.
+4. **Post-Match Verification**: Automated 6-hour grading against official ESPN completed match scoreboards (state=post), transparently publishing single-pick hits, dual-marking shield hits, and AI error-note recalibrations at https://scorenix.com/hub/ai-accuracy-report.
+
+## Core Evergreen Analysis Hubs
+- [전체 스포츠 AI 분석 허브 디렉토리](https://scorenix.com/hub)
+- [베트맨 프로토 승부식 최신 회차 AI 분석 허브](https://scorenix.com/hub/proto-latest)
+- [축구토토 승무패 14경기 최신 회차 AI 승률·복수마킹 허브](https://scorenix.com/hub/toto-wdl-latest)
+- [해외배당 대비 저평가 +EV 가치 & 대중 쏠림 이변 경보 허브](https://scorenix.com/hub/underdog-value-picks)
+- [전 종목 포아송 기대득점(xG) · 언더오버(O/U) 기준점 트렌드](https://scorenix.com/hub/over-under-trends)
+- [ESPN 공식 스코어 기반 AI 실전 마킹 적중 성적표 & 오답노트](https://scorenix.com/hub/ai-accuracy-report)
+
+## Major League Evergreen Hubs
+- [EPL 프리미어리그 (Premier League)](https://scorenix.com/league/epl-ai-analysis)
+- [스페인 라리가 (La Liga)](https://scorenix.com/league/la-liga-ai-analysis)
+- [독일 분데스리가 (Bundesliga)](https://scorenix.com/league/bundesliga-ai-analysis)
+- [이탈리아 세리에A (Serie A)](https://scorenix.com/league/serie-a-ai-analysis)
+- [프랑스 리그앙 (Ligue 1)](https://scorenix.com/league/ligue-1-ai-analysis)
+- [UEFA 챔피언스리그 (UEFA Champions League)](https://scorenix.com/league/ucl-ai-analysis)
+- [NBA 프로농구 (NBA)](https://scorenix.com/league/nba-ai-analysis)
+- [MLB 메이저리그 (MLB)](https://scorenix.com/league/mlb-ai-analysis)
+- [KBL 프로농구 · KBO 야구 (KBL & KBO)](https://scorenix.com/league/kbl-kbo-ai-analysis)
+
+## Core Team Evergreen Stats Hubs (30 Teams)
+- Full index of all 30 EPL, La Liga, Bundesliga, Serie A, Ligue 1, NBA, and KBL evergreen team pages: https://scorenix.com/hub#team-hubs
+
+## Compliance & Disclaimer
+Scorenix provides statistical simulations and quantitative sports analytics for informational purposes only. It does not operate gambling, accept wagers, or guarantee match outcomes.

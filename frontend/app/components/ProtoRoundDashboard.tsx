@@ -194,6 +194,13 @@ export default function ProtoRoundDashboard() {
     const [searchQuery, setSearchQuery] = useState("");
     const [previewGameNo, setPreviewGameNo] = useState<number | null>(null);
     const [unlockReasonBanner, setUnlockReasonBanner] = useState<string | null>(null);
+    const [pseoContext, setPseoContext] = useState<{
+        label: string;
+        hub?: string;
+        league?: string;
+        team?: string;
+        intent?: string;
+    } | null>(null);
     const [activeReportMatch, setActiveReportMatch] = useState<ProtoMatch | null>(null);
     const [verifiedStats, setVerifiedStats] = useState<{
         total_graded: number;
@@ -242,6 +249,63 @@ export default function ProtoRoundDashboard() {
             const params = new URLSearchParams(window.location.search);
             if (params.get("utm_source") === "b2b_qr") {
                 setUnlockReasonBanner("🏪 판매점 벽보 QR로 접속하셨습니다! 아래에서 핵심 경기 1경기 무료 체험 및 마감 직전 AI 2·3경기 핵심 조합을 확인하세요.");
+            }
+
+            // PSEO 상설 허브 → 본체 앱 컨텍스트 유지 딥링크 수신기
+            const fromParam = params.get("from");
+            const hubParam = params.get("hub") || "";
+            const leagueParam = params.get("league") || "";
+            const teamParam = params.get("team") || "";
+            const intentParam = params.get("intent") || "";
+            if (fromParam === "pseo" || intentParam === "unlock" || hubParam || leagueParam || teamParam) {
+                const HUB_LABELS: Record<string, string> = {
+                    "directory": "전체 AI 분석 허브",
+                    "proto-latest": "프로토 승부식 최신 회차",
+                    "toto-wdl-latest": "축구토토 승무패 14경기",
+                    "underdog-value-picks": "+EV 기대가치 · 함정 경보",
+                    "over-under-trends": "포아송 xG · 언더오버 트렌드",
+                    "ai-accuracy-report": "AI 실측 적중 성적표",
+                };
+                const LEAGUE_LABELS: Record<string, string> = {
+                    "epl-ai-analysis": "EPL 프리미어리그",
+                    "la-liga-ai-analysis": "스페인 라리가",
+                    "bundesliga-ai-analysis": "독일 분데스리가",
+                    "serie-a-ai-analysis": "이탈리아 세리에A",
+                    "ligue-1-ai-analysis": "프랑스 리그앙",
+                    "ucl-ai-analysis": "UEFA 챔피언스리그",
+                    "nba-ai-analysis": "NBA 프로농구",
+                    "mlb-ai-analysis": "MLB 메이저리그",
+                    "kbl-kbo-ai-analysis": "KBL · KBO",
+                };
+
+                if (teamParam) {
+                    setSearchQuery(teamParam);
+                }
+                if (hubParam === "toto-wdl-latest") {
+                    setGameCatFilter("WDL");
+                } else if (hubParam === "proto-latest") {
+                    setGameCatFilter("PROTO");
+                } else if (hubParam === "underdog-value-picks") {
+                    setFilterTab("VALUE");
+                } else if (leagueParam === "nba-ai-analysis") {
+                    setGameCatFilter("SPECIAL_N");
+                } else if (leagueParam === "kbl-kbo-ai-analysis") {
+                    setGameCatFilter("SPECIAL_KBL");
+                }
+
+                const labelParts = [
+                    teamParam ? `${teamParam}` : "",
+                    leagueParam ? (LEAGUE_LABELS[leagueParam] || leagueParam) : "",
+                    hubParam ? (HUB_LABELS[hubParam] || hubParam) : "",
+                ].filter(Boolean);
+                const contextLabel = labelParts.length > 0 ? `${labelParts.join(" · ")} AI 분석` : "최신 회차 AI 상세 분석";
+                setPseoContext({
+                    label: contextLabel,
+                    hub: hubParam || undefined,
+                    league: leagueParam || undefined,
+                    team: teamParam || undefined,
+                    intent: intentParam || undefined,
+                });
             }
 
             const syncStore = () => {
@@ -585,6 +649,45 @@ export default function ProtoRoundDashboard() {
                     </div>
                 </div>
             ) : null}
+
+            {pseoContext && !isPaidUser && (
+                <div className="rounded-2xl bg-gradient-to-r from-[#0f172a] via-[#003996] to-[#0f172a] text-white p-4 sm:p-5 border-2 border-amber-400 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-black">
+                                🎯 컨텍스트 딥링크 연결됨
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-blue-100 text-[11px] font-bold">
+                                {pseoContext.label}
+                            </span>
+                        </div>
+                        <h3 className="text-sm sm:text-base font-black text-white">
+                            [{pseoContext.label}] 관련 최신 회차 잠금 픽 · 2·3경기 핵심 조합을 바로 열람하세요
+                        </h3>
+                        <p className="text-xs text-blue-100">
+                            {pseoContext.team
+                                ? `검색 필터에 '${pseoContext.team}'이(가) 자동 적용되었습니다. `
+                                : ""}
+                            3,900원 1회차 열람권 결제 시 이번 회차 전 경기 블러 픽, +EV Top 3, 함정 정배 경보가 즉시 열립니다.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Link
+                            href={`/ko/payment/request?plan=round_pass&billing=once&from=pseo&context=${encodeURIComponent(pseoContext.label)}`}
+                            className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 !text-slate-950 text-xs font-black text-center shadow-sm transition whitespace-nowrap"
+                        >
+                            🔓 3,900원 즉시 잠금 해제 →
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={() => setPseoContext(null)}
+                            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-blue-100 cursor-pointer"
+                        >
+                            닫기
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {unlockReasonBanner && (
                 <div className="rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-3 text-xs sm:text-sm font-extrabold text-emerald-900 flex items-center justify-between">

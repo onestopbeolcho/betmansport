@@ -314,6 +314,7 @@ function generateMatchPage(match) {
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}">
   <meta name="keywords" content="${escapeHtml(match.home_ko)}, ${escapeHtml(match.away_ko)}, ${escapeHtml(match.home)}, ${escapeHtml(match.away)}, ${escapeHtml(leagueName)}, 해외배당 흐름, 프로토 분석, 스포츠 데이터 분석, AI 승률 예측, 스코어닉스">
+  <meta name="robots" content="noindex, follow">
   <link rel="canonical" href="${encodeURI(url)}">
 ${FAVICON_HEAD_TAGS}
   <meta property="og:type" content="article">
@@ -685,31 +686,94 @@ ${FAVICON_HEAD_TAGS}
     return storeUrls;
 }
 
-// ── Sitemap.xml ──
-function generateSitemap(matches, storeUrls = []) {
+// ── Evergreen Hub 45 URLs (Permanent PSEO + GEO Registry) ──
+const EVERGREEN_HUB_URLS = [
+    // Master Directory + 5 Core Hubs
+    { loc: `${SITE_URL}/hub`, priority: '0.98', freq: 'daily' },
+    { loc: `${SITE_URL}/hub/proto-latest`, priority: '0.98', freq: 'hourly' },
+    { loc: `${SITE_URL}/hub/toto-wdl-latest`, priority: '0.98', freq: 'hourly' },
+    { loc: `${SITE_URL}/hub/underdog-value-picks`, priority: '0.95', freq: 'hourly' },
+    { loc: `${SITE_URL}/hub/over-under-trends`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/hub/ai-accuracy-report`, priority: '0.92', freq: 'daily' },
+    // 9 Major Leagues
+    { loc: `${SITE_URL}/league/epl-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/league/la-liga-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/league/bundesliga-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/league/serie-a-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/league/ligue-1-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/league/ucl-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/league/nba-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/league/mlb-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    { loc: `${SITE_URL}/league/kbl-kbo-ai-analysis`, priority: '0.92', freq: 'hourly' },
+    // 30 High-Search-Volume Teams
+    ...[
+        'arsenal', 'liverpool', 'manchester-city', 'chelsea', 'tottenham-hotspur',
+        'manchester-united', 'newcastle-united', 'aston-villa',
+        'real-madrid', 'barcelona', 'atletico-madrid', 'athletic-bilbao',
+        'bayern-munich', 'bayer-leverkusen', 'borussia-dortmund',
+        'inter-milan', 'ac-milan', 'juventus',
+        'paris-saint-germain',
+        'los-angeles-lakers', 'golden-state-warriors', 'boston-celtics', 'denver-nuggets',
+        'milwaukee-bucks', 'dallas-mavericks', 'oklahoma-city-thunder',
+        'changwon-lg-sakers', 'seoul-sk-knights', 'ulsan-hyundai-mobis', 'busan-kcc-egis',
+    ].map(slug => ({ loc: `${SITE_URL}/team/${slug}-proto-stats`, priority: '0.88', freq: 'daily' })),
+];
+
+function parseExistingSitemapEntries(sitemapPath) {
+    if (!existsSync(sitemapPath)) return [];
+    try {
+        const xml = readFileSync(sitemapPath, 'utf-8');
+        const entries = [];
+        const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/g) || [];
+        for (const block of urlBlocks) {
+            const locM = block.match(/<loc>(.*?)<\/loc>/);
+            if (!locM) continue;
+            const loc = locM[1].trim();
+            // Exclude disposable date/match URLs and disallowed private routes
+            if (/\/ko\/(match|date)\//.test(loc) || /\/(admin|payment|mypage|login|register)/.test(loc)) continue;
+            const freqM = block.match(/<changefreq>(.*?)<\/changefreq>/);
+            const prioM = block.match(/<priority>(.*?)<\/priority>/);
+            entries.push({
+                loc,
+                freq: freqM ? freqM[1].trim() : 'weekly',
+                priority: prioM ? prioM[1].trim() : '0.7',
+            });
+        }
+        return entries;
+    } catch {
+        return [];
+    }
+}
+
+// ── Sitemap.xml (Preserves existing non-disposable entries + auto-merges 45 Evergreen Hubs & Store pages) ──
+function generateSitemap(_matches, storeUrls = [], existingSitemapPath = '') {
     const today = new Date().toISOString().split('T')[0];
     const staticUrls = [
-        { loc: `${SITE_URL}/ko`, priority: '1.0', freq: 'daily' },
-        { loc: `${SITE_URL}/ko/analysis`, priority: '0.95', freq: 'hourly' },
-        { loc: `${SITE_URL}/ko/bets`, priority: '0.9', freq: 'hourly' },
-        { loc: `${SITE_URL}/ko/vip`, priority: '0.85', freq: 'daily' },
-        { loc: `${SITE_URL}/ko/vip/portfolio`, priority: '0.85', freq: 'daily' },
-        { loc: `${SITE_URL}/ko/mypage`, priority: '0.8', freq: 'daily' },
-        { loc: `${SITE_URL}/ko/pricing`, priority: '0.9', freq: 'weekly' },
-        { loc: `${SITE_URL}/ko/manual`, priority: '0.5', freq: 'monthly' },
+        { loc: `${SITE_URL}/ko/`, priority: '1.0', freq: 'daily' },
+        { loc: `${SITE_URL}/ko/analysis/`, priority: '0.95', freq: 'hourly' },
+        { loc: `${SITE_URL}/ko/archive/history`, priority: '0.92', freq: 'daily' },
+        { loc: `${SITE_URL}/ko/bets/`, priority: '0.88', freq: 'hourly' },
+        { loc: `${SITE_URL}/ko/standings/`, priority: '0.85', freq: 'daily' },
+        { loc: `${SITE_URL}/ko/pricing/`, priority: '0.85', freq: 'weekly' },
+        { loc: `${SITE_URL}/ko/manual/`, priority: '0.80', freq: 'weekly' },
+        { loc: `${SITE_URL}/ko/stores/`, priority: '0.85', freq: 'weekly' },
         { loc: `${SITE_URL}/ko/disclaimer`, priority: '0.3', freq: 'monthly' },
         { loc: `${SITE_URL}/ko/privacy`, priority: '0.3', freq: 'monthly' },
         { loc: `${SITE_URL}/ko/terms`, priority: '0.3', freq: 'monthly' },
     ];
 
-    const matchUrls = matches.map(m => ({
-        loc: encodeURI(`${SITE_URL}/ko/match/${m.date}/${m.slug}/`),
-        priority: '0.75',
-        freq: 'daily',
-    }));
+    const existing = existingSitemapPath ? parseExistingSitemapEntries(existingSitemapPath) : [];
+    const mergedMap = new Map();
+    for (const u of [...existing, ...staticUrls, ...EVERGREEN_HUB_URLS, ...storeUrls]) {
+        if (!u || !u.loc) continue;
+        if (/\/ko\/(match|date)\//.test(u.loc)) continue;
+        mergedMap.set(u.loc, u);
+    }
 
-    const all = [...staticUrls, ...storeUrls, ...matchUrls];
-    return `<?xml version="1.0" encoding="UTF-8"?>
+    const all = Array.from(mergedMap.values());
+    return {
+        count: all.length,
+        xml: `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${all.map(u => `  <url>
     <loc>${u.loc}</loc>
@@ -717,16 +781,104 @@ ${all.map(u => `  <url>
     <changefreq>${u.freq}</changefreq>
     <priority>${u.priority}</priority>
   </url>`).join('\n')}
-</urlset>`;
+</urlset>`,
+    };
 }
 
-// ── Robots.txt ──
+// ── Robots.txt (GEO AI Crawlers Allowed + Admin/Payment Blocked) ──
 function generateRobots() {
-    return `User-agent: *
+    const publicRobotsPath = join(process.cwd(), 'public', 'robots.txt');
+    if (existsSync(publicRobotsPath)) {
+        return readFileSync(publicRobotsPath, 'utf-8');
+    }
+    return `# Scorenix Technical SEO & GEO Robots Policy
+User-agent: *
 Allow: /
+Allow: /hub
+Allow: /league/
+Allow: /team/
+Allow: /ko/stores/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /admin/
+Disallow: /ko/admin
+Disallow: /ko/admin/
+Disallow: /payment
+Disallow: /payment/
+Disallow: /ko/payment
+Disallow: /ko/payment/
+Disallow: /mypage
+Disallow: /mypage/
+Disallow: /ko/mypage
+Disallow: /ko/mypage/
+Disallow: /login
+Disallow: /ko/login
+Disallow: /register
+Disallow: /ko/register
 Disallow: /api/
-Disallow: /register/
-Disallow: /login/
+
+User-agent: GPTBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: anthropic-ai
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
+
+User-agent: Yeti
+Allow: /
+Disallow: /admin
+Disallow: /payment
+Disallow: /mypage
+Disallow: /api/
 
 Sitemap: ${SITE_URL}/sitemap.xml
 `;
@@ -826,14 +978,19 @@ async function main() {
         console.warn(`⚠ 지역별 판매점 SEO 생성 오류: ${err.message}`);
     }
 
-    // 4. Sitemap
-    const sitemap = generateSitemap(matches, storeUrls);
-    writeFileSync(join(OUT_DIR, 'sitemap.xml'), sitemap, 'utf-8');
-    console.log(`📋 sitemap.xml 생성 (${11 + storeUrls.length + generated} URLs)`);
+    // 4. Sitemap (existing entries preserved + 45 Evergreen Hubs + Store URLs merged; disposable match URLs excluded)
+    const sitemapPath = join(OUT_DIR, 'sitemap.xml');
+    const sitemapRes = generateSitemap(matches, storeUrls, sitemapPath);
+    writeFileSync(sitemapPath, sitemapRes.xml, 'utf-8');
+    console.log(`📋 sitemap.xml 자동 병합 생성 (${sitemapRes.count} URLs — 영구 허브 45개 포함, 일회성 경기 URL 제외)`);
 
-    // 5. Robots.txt
+    // 5. Robots.txt & llms.txt
     writeFileSync(join(OUT_DIR, 'robots.txt'), generateRobots(), 'utf-8');
-    console.log('🤖 robots.txt 생성');
+    const publicLlmsPath = join(process.cwd(), 'public', 'llms.txt');
+    if (existsSync(publicLlmsPath)) {
+        copyFileSync(publicLlmsPath, join(OUT_DIR, 'llms.txt'));
+    }
+    console.log('🤖 robots.txt & llms.txt 동기화 완료');
 
     // 6. Ensure every <route>.html also has <route>/index.html for Firebase Hosting directory resolution
     const mirroredCount = ensureDirectoryIndexHtml(OUT_DIR);

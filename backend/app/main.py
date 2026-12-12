@@ -27,6 +27,7 @@ from app.api.endpoints import backtest
 from app.api.endpoints import marketing
 from app.api.endpoints import video
 from app.api.endpoints import seo_ssr
+from app.api.endpoints import seo_hubs
 from fastapi.middleware.cors import CORSMiddleware
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,11 @@ _rate_limiter = RateLimitStore(max_requests=300, window_seconds=60)
 SEO_EXEMPT_PREFIXES = (
     "/sitemap.xml",
     "/robots.txt",
+    "/llms.txt",
+    "/hub",
+    "/directory",
+    "/league",
+    "/team",
     "/ko/date",
     "/ko/match",
     "/ko/round",
@@ -89,7 +95,12 @@ SEO_EXEMPT_PREFIXES = (
     "/api/ai/predictions",
 )
 
-BOT_KEYWORDS = ("googlebot", "yeti", "naver", "bingbot", "daum", "slurp", "duckduckbot", "baiduspider", "facebookexternalhit", "twitterbot")
+BOT_KEYWORDS = (
+    "googlebot", "yeti", "naver", "bingbot", "daum", "slurp", "duckduckbot",
+    "baiduspider", "facebookexternalhit", "twitterbot",
+    "gptbot", "oai-searchbot", "chatgpt-user", "perplexitybot",
+    "claudebot", "anthropic-ai", "google-extended",
+)
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
@@ -149,6 +160,9 @@ app.include_router(video.router, prefix="/api/video", tags=["video"])
 
 # Real-Time Dynamic SSR SEO (sitemap.xml, /ko/date/*, /ko/match/*, /ko/seo-check)
 app.include_router(seo_ssr.router, tags=["seo-ssr"])
+
+# Evergreen Hub Structural PSEO + GEO Engine (/hub, /league/*, /team/*, /robots.txt, /llms.txt)
+app.include_router(seo_hubs.router, tags=["seo-hubs"])
 
 
 async def _auto_collect_stats():

@@ -138,6 +138,37 @@ export default function Footer({ lang }: { lang?: string }) {
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
 
+                {/* 상설 AI 분석 허브 내부 링크 그물망 (순수 <a href> — 고아 페이지 0개 보장) */}
+                <div className="mb-8 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h4 className="text-xs font-extrabold text-slate-900">
+                            ⚡ 상설 AI 스포츠 분석 허브 &amp; 주요 리그 바로가기
+                        </h4>
+                        <a
+                            href="/hub"
+                            className="text-xs font-extrabold text-[#0046b8] hover:underline"
+                        >
+                            전체 45개 AI 분석 허브 디렉토리 보기 →
+                        </a>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                        <a href="/hub/proto-latest" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">프로토 승부식 최신 회차</a>
+                        <a href="/hub/toto-wdl-latest" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">축구토토 승무패 14경기</a>
+                        <a href="/hub/underdog-value-picks" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">+EV 기대가치 · 함정 경보</a>
+                        <a href="/hub/over-under-trends" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">포아송 xG · 언더오버</a>
+                        <a href="/hub/ai-accuracy-report" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">AI 실측 적중 성적표</a>
+                        <a href="/league/epl-ai-analysis" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">EPL 프리미어리그</a>
+                        <a href="/league/la-liga-ai-analysis" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">스페인 라리가</a>
+                        <a href="/league/bundesliga-ai-analysis" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">독일 분데스리가</a>
+                        <a href="/league/serie-a-ai-analysis" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">이탈리아 세리에A</a>
+                        <a href="/league/ucl-ai-analysis" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">UEFA 챔피언스리그</a>
+                        <a href="/league/nba-ai-analysis" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">NBA 프로농구</a>
+                        <a href="/league/mlb-ai-analysis" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">MLB 메이저리그</a>
+                        <a href="/league/kbl-kbo-ai-analysis" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">KBL · KBO 분석</a>
+                        <a href="/ko/stores/" className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 hover:border-[#0046b8] hover:text-[#0046b8] transition">전국 공식 판매점 안내</a>
+                    </div>
+                </div>
+
                 {/* Links Grid */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mb-8">
 
